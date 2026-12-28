@@ -11,5 +11,6 @@ using SafeTestsets
 @time @safetestset "entrywise L1 sparsification" include("test_entry_l1.jl")
 @time @safetestset "BandSearch controller and fit" include("test_band_search.jl")
 @time @safetestset "BestSplit and Blockify" include("test_blockify.jl")
+@time @safetestset "ring-order recovery error" include("test_permutation.jl")
 @time @safetestset "EPG objective and fit" include("test_epg_fit.jl")
 @time @safetestset "known 5x5 examples" include("test_five_by_five.jl")
