@@ -150,7 +150,7 @@ restart gets fresh line-search and direction state.
 which scales like `norm(A)^2` for the quadratic motif terms and like `norm(A)` for the
 entrywise L1 objective of `fit_entry_l1` (a chosen subgradient there). A
 `:gradient_tol` stop is therefore scale dependent and is not an accuracy certificate
-for the endpoint.
+for the endpoint. With `gradient_tol = 0` it fires only at an exactly zero gradient.
 """
 struct SolverOptions{C, S, R, V}
     max_iterations::Int
@@ -574,8 +574,11 @@ function __initial_failure(objective, start)
 end
 
 function __stopping_criterion(options::SolverOptions)
+    # Manopt's gradient test is strict, so a zero tolerance would miss an exactly zero
+    # gradient, whose next conjugate gradient coefficient is 0/0. The smallest positive
+    # threshold accepts only that case.
     criterion = Manopt.StopAfterIteration(options.max_iterations) |
-                Manopt.StopWhenGradientNormLess(options.gradient_tol) |
+                Manopt.StopWhenGradientNormLess(max(options.gradient_tol, nextfloat(0.0))) |
                 Manopt.StopWhenStepsizeLess(options.min_stepsize)
     if isfinite(options.max_time)
         criterion = criterion |

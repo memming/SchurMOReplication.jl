@@ -162,3 +162,18 @@ gradient_allocations(G, ws, A, M, Q) = @allocated SchurMOReplication.__motif_egr
     @test cost_allocations(ws, A, M, Q) == 0
     @test gradient_allocations(G, ws, A, M, Q) == 0
 end
+
+@testset "gradient_tol = 0 keeps an exactly stationary start valid" begin
+    A, Q = [1.0 0; 0 2], [1.0 0; 0 1]
+    for cap in (1, 2, 10)
+        fit = fit_motif(A, chain_mask(2); lambda = 0.5, starts = [Q],
+            solver = SolverOptions(gradient_tol = 0.0, max_iterations = cap))
+        r = only(fit.restarts)
+        @test fit.status == :ok && r.valid && r.losses.total == 0 && r.Q == Q
+        @test r.iterations == 1 && r.stop == [cap == 1 ? :iteration_cap : :gradient_tol]
+    end
+    # A nonzero gradient never meets a zero tolerance.
+    r = only(fit_motif([1.0 3; 0 2], chain_mask(2); lambda = 0.5, starts = [Q],
+        solver = SolverOptions(gradient_tol = 0.0, max_iterations = 1)).restarts)
+    @test r.gradient_norm > 0 && r.stop == [:iteration_cap]
+end
