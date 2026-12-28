@@ -308,3 +308,21 @@ end
         @test r.status == :ok && r.settings.frobenius_squared == expected && isfinite(expected)
     end
 end
+
+@testset "band_search: a generator that refills one buffer keeps its distinct starts" begin
+    A = [0.0 1; 0 0]
+    bases = ([1.0 0; 0 1], [0.0 -1; 1 0])
+    buffer = zeros(2, 2)
+    search(starts) = band_search(A; beta_min = 1, beta_max = 1, lambda = 0.5, loss_tol = 0.25,
+        starts_by_width = Dict(1 => starts), require_successes = 2, traversal = :source_trace,
+        solver = SolverOptions(max_iterations = 5))
+    for starts in (collect(bases), (copyto!(buffer, Q) for Q in bases))
+        b = search(starts)
+        e = only(b.evaluations)
+        @test b.status == :search_failed && e.success_count == 1
+        @test [r.start for r in e.fit.restarts] == collect(bases)
+        @test [r.losses.total for r in e.fit.restarts] == [0.5, 0.0]
+    end
+    # An invalid first start is still rejected after a valid one overwrites the buffer.
+    @test_throws ArgumentError search(copyto!(buffer, Q) for Q in ([1.0 0; 0 2], bases[1]))
+end

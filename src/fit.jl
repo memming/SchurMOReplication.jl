@@ -496,8 +496,9 @@ end
 # nonzero sign is a valid component, and the orthogonality check controls the
 # magnitude.
 function __validated_starts(starts, n, orthogonality_tol; special = true)
-    isempty(starts) && throw(ArgumentError("starts must contain at least one basis"))
-    owned = map(copy, collect(starts))
+    # Copy each start as it is yielded, in one pass: a generator may refill one buffer.
+    owned = [copy(start) for start in starts]
+    isempty(owned) && throw(ArgumentError("starts must contain at least one basis"))
     for (k, start) in enumerate(owned)
         size(start) == (n, n) || throw(ArgumentError(
             "start $k must be $n x $n, got $(size(start))"))
