@@ -171,8 +171,9 @@ n = size(A, 1)
 ```
 
 Report the seed, starts, mask, weights and solver settings with every result.
-A fit keeps its starts, matrix, mask, weight and solver settings, but not the
-seed that drew the starts, so record the seed yourself.
+A fit keeps its own copies of its starts, matrix and mask, so later changes to
+the input arrays do not affect it. It also keeps the weight and solver
+settings, but not the seed that drew the starts, so record the seed yourself.
 These settings are a starting point, not universal values; pass
 `paper_solver` from "Matching the paper" to follow the paper's optimizer.
 

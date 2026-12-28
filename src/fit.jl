@@ -424,6 +424,9 @@ before any solve; invalid input throws `ArgumentError`. No global random state i
 used. Generate starts in the caller, for example with
 `rand(rng, Manifolds.Rotations(n))` and an explicit `rng`.
 
+`A` and `mask` are copied once and the restarts share that copy, so the stored
+`objective` does not change when the caller later overwrites either array.
+
 `schur_penalty` defaults to `RealSchurPenalty()`, unchanged. It may instead be
 `ComplexSchurPenalty(first_superdiag_weight = w)` with a weight `w` chosen by the caller
 (no default). With `lambda > 0` and `w > 0` that objective has a nonsmooth absolute-value term, the solver
@@ -433,7 +436,7 @@ follows the chosen subgradient with `sign(0) = 0`, and `nonsmooth` is set;
 """
 function fit_motif(A, mask; lambda, starts, solver::SolverOptions = SolverOptions(),
         schur_penalty = RealSchurPenalty())
-    objective = MotifObjective(A, mask, lambda, schur_penalty)
+    objective = MotifObjective(copy(A), copy(mask), lambda, schur_penalty)   # owned snapshot
     records = __fit_restarts(objective, starts, solver)
     selected = select_lowest_final_loss(records)
     status = selected === nothing ? :all_failed : :ok

@@ -213,7 +213,8 @@ each explicit start, with the same validated, copied starts, Riemannian conjugat
 gradient, failure records and RNG contract as `fit_motif`. Every valid endpoint is
 rounded with `greedy_permutation`; the restart with the lowest rounded off-band loss
 `sum((mask .* A[p, p]) .^ 2)` is selected (`select_lowest_rounded_loss`). Anatomy
-plays no part in selection.
+plays no part in selection. As in `fit_motif`, the stored `objective` owns copies of `A`
+and `mask`, shared by the restarts.
 
 The weights have no defaults. The paper's Table F1 reports `lambda_neg = 0.25`,
 `lambda_sparse = 0.75`, `circular_band_mask(46, 4)`, 50 restarts, a CG cap of 25,000
@@ -228,7 +229,7 @@ as `:stopped_uncertified` in `endpoints`; finite
 valid endpoints remain selectable.
 """
 function fit_epg(A, mask; lambda_neg, lambda_sparse, starts, solver::SolverOptions = SolverOptions())
-    objective = EPGObjective(A, mask, lambda_neg, lambda_sparse)
+    objective = EPGObjective(copy(A), copy(mask), lambda_neg, lambda_sparse)   # owned snapshot
     records = __fit_restarts(objective, starts, solver)
     nonsmooth = __nonsmooth(objective)
     endpoints = [__epg_endpoint(objective, record, nonsmooth) for record in records]
