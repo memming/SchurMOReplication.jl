@@ -14,3 +14,4 @@ using SafeTestsets
 @time @safetestset "ring-order recovery error" include("test_permutation.jl")
 @time @safetestset "EPG objective and fit" include("test_epg_fit.jl")
 @time @safetestset "known 5x5 examples" include("test_five_by_five.jl")
+@time @safetestset "Goldman (2009) example" include("test_goldman2009.jl")

@@ -62,13 +62,21 @@ generator(W, tau) = (W - I) / tau
     chain_modes(s, n)
 
 Planted-mode response `z_k(s) = exp(-s) * s^(k-1) / (k-1)!`, `k = 1, ..., n`, of the
-rotated unit chain from `r0 = Q0 * e1`; `r(s) = Q0 * z(s)`. Computed by the recurrence
-`z_(k+1) = z_k * s / k`, with no factorial or power overflow.
+rotated unit chain from `r0 = Q0 * e1`; `r(s) = Q0 * z(s)`. The largest mode is
+evaluated in `BigFloat` and the others by the recurrence `z_(k+1) = z_k * s / k` in both
+directions from it, so an underflowing `exp(-s)` does not affect the later modes.
 """
 function chain_modes(s, n::Integer)
     z = fill(exp(-float(s)), n)
-    for k in 1:(n - 1)
+    n == 0 && return z
+    m = floor(Int, clamp(float(s), 0, n - 1))   # z[m + 1] is the largest mode for s >= 0
+    x = big(s)
+    z[m + 1] = exp(-x) * x^m / factorial(big(m))
+    for k in (m + 1):(n - 1)
         z[k + 1] = z[k] * s / k
+    end
+    for k in m:-1:1
+        z[k] = z[k + 1] * k / s
     end
     return z
 end
