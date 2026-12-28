@@ -81,3 +81,26 @@ end
     # Undefined for a zero estimate: missing, not a perfect score.
     @test ismissing(motif_score(zeros(3, 3), Ttrue))
 end
+
+@testset "public losses and gradients reject mismatched sizes" begin
+    A = zeros(5, 5)
+    A[1, 5] = 2.0                       # nodes 1 and 5 are neighbours on the five-node ring
+    Q = Matrix{Float64}(I, 5, 5)
+    evaluations = (
+        (M, Q) -> motif_losses(A, M, 0.5, Q),
+        (M, Q) -> motif_egrad(A, M, 0.5, Q),
+        (M, Q) -> motif_losses(A, M, 0.5, Q; schur_penalty = ComplexSchurPenalty(first_superdiag_weight = 1.0)),
+        (M, Q) -> motif_egrad(A, M, 0.5, Q; schur_penalty = ComplexSchurPenalty(first_superdiag_weight = 1.0)),
+        (M, Q) -> epg_losses(A, M, 0.25, 0.75, Q),
+        (M, Q) -> epg_egrad(A, M, 0.25, 0.75, Q))
+    for f in evaluations
+        for n in (4, 6)
+            @test_throws ArgumentError f(circular_band_mask(n, 1), Q)
+        end
+        @test_throws ArgumentError f(zeros(5, 6), Q)
+        @test_throws ArgumentError f(circular_band_mask(5, 1), Q[:, 1:4])
+        f(circular_band_mask(5, 1), 2 .* Q .+ 0.1)        # a nonorthogonal square Q is allowed
+    end
+    @test_throws ArgumentError motif_losses(zeros(5, 4), zeros(5, 4), 0.5, Q)
+    @test epg_losses(A, circular_band_mask(5, 1), 0.0, 0.0, Q).band == 0
+end
