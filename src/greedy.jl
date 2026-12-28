@@ -42,7 +42,7 @@ function greedy_schur(A::AbstractMatrix, M::AbstractMatrix; orders, max_sweeps, 
     failed === nothing || return failed
     all(isreal, factor.values) || throw(ArgumentError(
         "greedy_schur currently supports only real 1x1 Schur blocks"))
-    allunique(factor.values) || throw(ArgumentError(
+    __greedy_distinct(factor.values) || throw(ArgumentError(
         "greedy_schur requires distinct returned Schur eigenvalues"))
     records = [__greedy_restart(index, matrix, mask, factor.T, factor.Z, order,
         max_sweeps; neighborhood) for (index, order) in enumerate(starts)]
@@ -57,6 +57,10 @@ function greedy_schur(A::AbstractMatrix, M::AbstractMatrix; orders, max_sweeps, 
     return (status = selected === nothing ? :all_failed : :ok, selected = selected,
         restarts = records)
 end
+
+# Distinct numeric values. `allunique` separates -0.0 from 0.0; adding zero(x) makes both
+# (in the real and imaginary parts) 0.0 and changes no other value.
+__greedy_distinct(values) = allunique([x + zero(x) for x in values])
 
 # Input validation shared with greedy_schur_blocks, moved unchanged and called in
 # the original order (inputs, orders, LAPACK conversion); the neighborhood is checked last.
