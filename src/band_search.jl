@@ -67,11 +67,13 @@ end
 
 # One width's decision from its restart records: valid endpoints with total loss
 # <= loss_tol (or, given `succeeds`, with succeeds(beta, record) true) are successes; a
-# width with no valid endpoint has zero successes.
+# width with no valid endpoint has zero successes. `successful_restarts` holds the
+# successes' positions in `records`; the test runs once per valid record.
 function __band_outcome(records, loss_tol, require_successes, succeeds = nothing, beta = nothing)
     valid_count = count(r -> r.valid, records)
-    success_count = count(r -> r.valid && (succeeds === nothing ? r.losses.total <= loss_tol : succeeds(beta, r)), records)
-    return (; works = success_count >= require_successes, success_count, valid_count)
+    successful_restarts = findall(r -> r.valid && (succeeds === nothing ? r.losses.total <= loss_tol : succeeds(beta, r)), records)
+    success_count = length(successful_restarts)
+    return (; works = success_count >= require_successes, success_count, valid_count, successful_restarts)
 end
 
 __band_status(hi, evaluations) =
@@ -108,7 +110,9 @@ settings)`: `status` is `:ok`, `:search_failed` (no width worked but some endpoi
 was valid) or `:all_failed` (no valid endpoint at any visited width); `beta` and
 `fit` (the accepted entry's `MotifFit`) are `nothing` unless `:ok`. `evaluations`
 is the full ordered history (see `__band_trace`), each entry with `works`,
-`success_count`, `valid_count` and its complete `fit`. `settings.restarts` is the
+`success_count`, `valid_count`, `successful_restarts` (the indices into `fit.restarts`
+of the restarts that passed the success test) and its complete `fit`. With `succeeds`,
+the selected restart need not be among them. `settings.restarts` is the
 common restart count, or `nothing` when required widths differ;
 `settings.restarts_by_width` always maps each required width, as a string key, to its
 count. `settings.returnable_widths` lists the widths this traversal can return for

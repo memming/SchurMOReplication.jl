@@ -120,10 +120,16 @@ end
 @testset "width outcome and search status" begin
     rec(valid, total) = (; valid, losses = (; total))
     records = [rec(true, 0.5), rec(true, 0.25), rec(false, 0.0), rec(true, 0.2500000001)]
-    @test SchurMOReplication.__band_outcome(records, 0.25, 1) == (works = true, success_count = 1, valid_count = 3)
+    @test SchurMOReplication.__band_outcome(records, 0.25, 1) == (works = true, success_count = 1, valid_count = 3, successful_restarts = [2])
     @test SchurMOReplication.__band_outcome(records, 0.25, 2).works == false            # equality counts once; invalid never
-    @test SchurMOReplication.__band_outcome(records, 0.5, 3) == (works = true, success_count = 3, valid_count = 3)
-    @test SchurMOReplication.__band_outcome([rec(false, 0.0)], 1.0, 1) == (works = false, success_count = 0, valid_count = 0)
+    @test SchurMOReplication.__band_outcome(records, 0.5, 3) == (works = true, success_count = 3, valid_count = 3, successful_restarts = [1, 2, 4])
+    @test SchurMOReplication.__band_outcome([rec(false, 0.0)], 1.0, 1) == (works = false, success_count = 0, valid_count = 0, successful_restarts = Int[])
+    # A custom test runs exactly once per valid record, in order.
+    seen = []
+    custom(beta, r) = (push!(seen, (beta, r)); r.losses.total > 0.25)
+    @test SchurMOReplication.__band_outcome(records, 0.0, 2, custom, 7) ==
+          (works = true, success_count = 2, valid_count = 3, successful_restarts = [1, 4])
+    @test seen == [(7, records[k]) for k in (1, 2, 4)]
     e(valid_count) = (; valid_count)
     @test SchurMOReplication.__band_status(3, [e(0), e(2)]) == :ok
     @test SchurMOReplication.__band_status(nothing, [e(0), e(1)]) == :search_failed
@@ -325,4 +331,15 @@ end
     end
     # An invalid first start is still rejected after a valid one overwrites the buffer.
     @test_throws ArgumentError search(copyto!(buffer, Q) for Q in ([1.0 0; 0 2], bases[1]))
+end
+
+@testset "band_search: the passing restarts are reported when the selected one fails" begin
+    A, truth = [0.0 0; 0 1], [1.0 0; 0 0]
+    search(; kwargs...) = band_search(A; beta_min = 1, beta_max = 1, lambda = 0.5,
+        loss_tol = band_score_loss_tol(A, 0.995), starts_by_width = Dict(1 => [[1.0 0; 0 1], [0.0 -1; 1 0]]),
+        require_successes = 1, traversal = :source_trace, solver = SolverOptions(max_iterations = 5), kwargs...)
+    b = search(succeeds = (beta, r) -> motif_score(r.T, truth) >= 0.995)
+    @test b.status == :ok && b.fit.selected == 1        # both losses are zero; ties go to the first
+    @test only(b.evaluations).successful_restarts == [2]
+    @test only(search().evaluations).successful_restarts == [1, 2]
 end

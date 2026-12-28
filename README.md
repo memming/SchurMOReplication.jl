@@ -248,6 +248,8 @@ given `succeeds`, pass that test.
 passes it without visiting it and without a success.
 The returned width is a searched successful width, not a certified minimum,
 and `b.evaluations` keeps every fit.
+Each evaluation's `successful_restarts` lists the restarts that passed the test;
+with `succeeds`, the restart selected by lowest loss need not be one of them.
 
 ### Modules: `best_split` and `blockify`
 
