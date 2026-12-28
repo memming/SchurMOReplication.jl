@@ -1,0 +1,11 @@
+[deps]
+Manifolds = "1cead3c2-87b3-11e9-0ccd-23c62b72b94e"
+Manopt = "0fc0a36d-df90-57f3-8f93-d78a9fc72bb5"
+PythonCall = "6099a3de-0909-46bc-b1f4-468b9a2dfc0d"
+SchurMOReplication = "6beab4ff-6ff5-4279-8056-c191dd22532f"
+
+[compat]
+Manifolds = "0.11.37"
+Manopt = "0.6.11"
+# Must equal the juliacall version pinned in pyproject.toml.
+PythonCall = "=0.9.37"

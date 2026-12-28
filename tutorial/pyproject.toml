@@ -1,0 +1,22 @@
+[project]
+name = "schurmo-tutorial"
+version = "0.1.0"
+description = "Python tutorial notebook for the SchurMOReplication Julia package, through juliacall"
+requires-python = ">=3.12"
+dependencies = [
+    # Must equal the PythonCall version pinned in Project.toml and Manifest.toml.
+    "juliacall==0.9.37",
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.4",
+]
+
+[dependency-groups]
+dev = [
+    "ipykernel>=7.0.0",
+    "jupytext>=1.17.0",
+    "nbstripout>=0.8.1",
+]
+
+[tool.uv]
+package = false
+add-bounds = "lower"

@@ -1,0 +1,24 @@
+# Python environments, caches and notebook state.
+__pycache__/
+.venv/
+.ipynb_checkpoints/
+# juliacall bookkeeping written into the tutorial Julia environment.
+/tutorial/pyjuliapkg/
+/tutorial/lock.pid
+# Local Julia depots (the normal depot lives outside the repository).
+/.julia-depot/
+/depot/
+# Generated LaTeX outputs.
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.run.xml
+*.synctex.gz
+# Local scratch work and editor state.
+/.tmp/
+.DS_Store
