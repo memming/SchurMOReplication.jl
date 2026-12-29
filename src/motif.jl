@@ -68,12 +68,15 @@ ComplexSchurPenalty(; first_superdiag_weight::Real) = ComplexSchurPenalty{typeof
 
 # Size check of the public loss and gradient functions: the kernels index the mask by
 # the axes of T, so a larger mask would otherwise be read only in its upper-left part.
+# A `UniformScaling` operand (`I`) has no size and takes that of the others.
 function __check_evaluation_sizes(A, M, Q)
-    size(A, 1) == size(A, 2) || throw(ArgumentError("A must be square, got size $(size(A))"))
-    size(M) == size(A) || throw(ArgumentError(
-        "mask must have the size of A $(size(A)), got $(size(M))"))
-    size(Q) == size(A) || throw(ArgumentError(
-        "Q must have the size of A $(size(A)), got $(size(Q))"))
+    n = nothing
+    for (name, X) in (("A", A), ("mask", M), ("Q", Q))
+        X isa LinearAlgebra.UniformScaling && continue
+        n === nothing && (n = size(X, 1))
+        size(X) == (n, n) || throw(ArgumentError(
+            "A, the mask and Q must be square with one common size; expected $n x $n for $name, got size $(size(X))"))
+    end
     return nothing
 end
 

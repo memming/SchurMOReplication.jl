@@ -104,3 +104,23 @@ end
     @test_throws ArgumentError motif_losses(zeros(5, 4), zeros(5, 4), 0.5, Q)
     @test epg_losses(A, circular_band_mask(5, 1), 0.0, 0.0, Q).band == 0
 end
+
+@testset "an implicit identity operand matches the dimensioned one" begin
+    A, M = [1.0 3; 4 2], [0.0 0.5; 2 0]
+    Q, Id = [0.6 -0.8; 0.8 0.6], [1.0 0; 0 1]
+    complex_penalty = ComplexSchurPenalty(first_superdiag_weight = 1.0)
+    motif = ((A, M, Q) -> motif_losses(A, M, 0.5, Q), (A, M, Q) -> motif_egrad(A, M, 0.5, Q),
+        (A, M, Q) -> motif_losses(A, M, 0.5, Q; schur_penalty = complex_penalty),
+        (A, M, Q) -> motif_egrad(A, M, 0.5, Q; schur_penalty = complex_penalty))
+    epg = ((A, M, Q) -> epg_losses(A, M, 0.25, 0.75, Q), (A, M, Q) -> epg_egrad(A, M, 0.25, 0.75, Q))
+    for f in motif
+        @test f(A, M, I) == f(A, M, Id)
+        @test_throws ArgumentError f(A, zeros(3, 3), I)
+    end
+    for f in (motif..., epg...)
+        @test f(A, I, Q) == f(A, Id, Q)
+        @test f(I, M, Q) == f(Id, M, Q)
+        @test_throws ArgumentError f(I, zeros(3, 3), Q)
+        @test_throws ArgumentError f(A, I, zeros(3, 3))
+    end
+end
