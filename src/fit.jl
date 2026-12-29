@@ -150,7 +150,8 @@ restart gets fresh line-search and direction state.
 which scales like `norm(A)^2` for the quadratic motif terms and like `norm(A)` for the
 entrywise L1 objective of `fit_entry_l1` (a chosen subgradient there). A
 `:gradient_tol` stop is therefore scale dependent and is not an accuracy certificate
-for the endpoint. With `gradient_tol = 0` it fires only at an exactly zero gradient.
+for the endpoint. With `gradient_tol = 0` it fires only at an exactly zero
+gradient; a start that has one is returned unchanged, with 0 iterations.
 """
 struct SolverOptions{C, S, R, V}
     max_iterations::Int
@@ -598,6 +599,12 @@ function __run_restart(objective, manifold, index, start, options)
     if initial_failure !== nothing
         return __restart_record(objective, manifold, index, start, copy(start),
             [initial_failure], 0, 0, 0, 0.0, options.orthogonality_tol)
+    end
+    # Manopt tests the gradient only after a step, and even a zero step moves the basis by
+    # roundoff, off an exactly zero gradient. Positive tolerances keep Manopt's behavior.
+    if iszero(options.gradient_tol) && iszero(Manifolds.project(manifold, start, __egrad(objective, start)))
+        return __restart_record(objective, manifold, index, start, copy(start),
+            [:gradient_tol], 0, 0, 0, 0.0, options.orthogonality_tol)
     end
     workspace = __workspace(objective, start)
     embedded = __embedded_objective(objective, workspace, start)
