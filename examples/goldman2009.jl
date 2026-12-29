@@ -64,21 +64,26 @@ generator(W, tau) = (W - I) / tau
 Planted-mode response `z_k(s) = exp(-s) * s^(k-1) / (k-1)!`, `k = 1, ..., n`, of the
 rotated unit chain from `r0 = Q0 * e1`; `r(s) = Q0 * z(s)`. The largest mode is
 evaluated in `BigFloat` and the others by the recurrence `z_(k+1) = z_k * s / k` in both
-directions from it, so an underflowing `exp(-s)` does not affect the later modes.
+directions from it, so an underflowing `exp(-s)` does not affect the later modes. The
+recurrence runs in at least `Float64`; the result has the precision of `float(s)`.
 """
 function chain_modes(s, n::Integer)
-    z = fill(exp(-float(s)), n)
-    n == 0 && return z
-    m = floor(Int, clamp(float(s), 0, n - 1))   # z[m + 1] is the largest mode for s >= 0
-    x = big(s)
-    z[m + 1] = exp(-x) * x^m / factorial(big(m))
-    for k in (m + 1):(n - 1)
-        z[k + 1] = z[k] * s / k
+    t, _ = promote(float(s), 1.0)
+    z = fill(exp(-t), n)
+    if n > 0
+        # z[m + 1] is the largest mode for s >= 0. Compared in BigFloat, where the integer
+        # bound n - 1 is exact; it may not be representable in the precision of s.
+        x = big(t)
+        m = x >= n - 1 ? n - 1 : x > 0 ? floor(Int, x) : 0
+        z[m + 1] = exp(-x) * x^m / factorial(big(m))
+        for k in (m + 1):(n - 1)
+            z[k + 1] = z[k] * t / k
+        end
+        for k in m:-1:1
+            z[k] = z[k + 1] * k / t
+        end
     end
-    for k in m:-1:1
-        z[k] = z[k + 1] * k / s
-    end
-    return z
+    return convert(Vector{typeof(float(s))}, z)
 end
 
 """
