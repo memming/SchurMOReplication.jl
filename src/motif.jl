@@ -66,6 +66,20 @@ struct ComplexSchurPenalty{T <: Real}
 end
 ComplexSchurPenalty(; first_superdiag_weight::Real) = ComplexSchurPenalty{typeof(first_superdiag_weight)}(first_superdiag_weight)
 
+# Size check of the public loss and gradient functions: the kernels index the mask by
+# the axes of T, so a larger mask would otherwise be read only in its upper-left part.
+# A `UniformScaling` operand (`I`) has no size and takes that of the others.
+function __check_evaluation_sizes(A, M, Q)
+    n = nothing
+    for (name, X) in (("A", A), ("mask", M), ("Q", Q))
+        X isa LinearAlgebra.UniformScaling && continue
+        n === nothing && (n = size(X, 1))
+        size(X) == (n, n) || throw(ArgumentError(
+            "A, the mask and Q must be square with one common size; expected $n x $n for $name, got size $(size(X))"))
+    end
+    return nothing
+end
+
 """
     motif_losses(A, M, lambda, Q; schur_penalty = RealSchurPenalty())
 
@@ -77,10 +91,12 @@ Components of the SchurMO objective at the basis `Q`, where `T = Q' * A * Q`:
   - `total = lambda * schur + (1 - lambda) * motif`.
 
 Returns a `NamedTuple`. The formula is evaluated as written for any square `Q`;
-orthogonality is not checked here.
+orthogonality is not checked here. `M` and `Q` must have the size of `A`.
 """
-motif_losses(A, M, lambda, Q; schur_penalty = RealSchurPenalty()) =
-    __motif_losses(Q' * (A * Q), M, lambda, schur_penalty)
+function motif_losses(A, M, lambda, Q; schur_penalty = RealSchurPenalty())
+    __check_evaluation_sizes(A, M, Q)
+    return __motif_losses(Q' * (A * Q), M, lambda, schur_penalty)
+end
 
 function __motif_losses(T, M, lambda)
     schur = zero(eltype(T))
@@ -152,7 +168,7 @@ end
     motif_egrad(A, M, lambda, Q; schur_penalty = RealSchurPenalty())
 
 Ambient (Euclidean) gradient of `motif_losses(A, M, lambda, Q).total` with respect to
-the matrix `Q`, valid for any square `Q`. With `G_T = dL/dT`,
+the matrix `Q`, valid for any square `Q`; `M` and `Q` must have the size of `A`. With `G_T = dL/dT`,
 `grad_Q L = A * Q * G_T' + A' * Q * G_T`. Conversion to a Riemannian gradient happens
 only at the solver boundary.
 
@@ -162,6 +178,7 @@ first-superdiagonal entry is zero the result is that chosen ambient subgradient,
 necessarily a derivative: its directional slope can differ from the one-sided derivatives.
 """
 function motif_egrad(A, M, lambda, Q; schur_penalty = RealSchurPenalty())
+    __check_evaluation_sizes(A, M, Q)
     AQ = A * Q
     T = Q' * AQ
     GT = __gradient_wrt_T!(similar(T), T, M, lambda, schur_penalty)

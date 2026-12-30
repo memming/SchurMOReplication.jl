@@ -150,7 +150,8 @@ restart gets fresh line-search and direction state.
 which scales like `norm(A)^2` for the quadratic motif terms and like `norm(A)` for the
 entrywise L1 objective of `fit_entry_l1` (a chosen subgradient there). A
 `:gradient_tol` stop is therefore scale dependent and is not an accuracy certificate
-for the endpoint.
+for the endpoint. With `gradient_tol = 0` it fires only at an exactly zero
+gradient; a start that has one is returned unchanged, with 0 iterations.
 """
 struct SolverOptions{C, S, R, V}
     max_iterations::Int
@@ -424,6 +425,9 @@ before any solve; invalid input throws `ArgumentError`. No global random state i
 used. Generate starts in the caller, for example with
 `rand(rng, Manifolds.Rotations(n))` and an explicit `rng`.
 
+`A` and `mask` are copied once and the restarts share that copy, so the stored
+`objective` does not change when the caller later overwrites either array.
+
 `schur_penalty` defaults to `RealSchurPenalty()`, unchanged. It may instead be
 `ComplexSchurPenalty(first_superdiag_weight = w)` with a weight `w` chosen by the caller
 (no default). With `lambda > 0` and `w > 0` that objective has a nonsmooth absolute-value term, the solver
@@ -433,7 +437,7 @@ follows the chosen subgradient with `sign(0) = 0`, and `nonsmooth` is set;
 """
 function fit_motif(A, mask; lambda, starts, solver::SolverOptions = SolverOptions(),
         schur_penalty = RealSchurPenalty())
-    objective = MotifObjective(A, mask, lambda, schur_penalty)
+    objective = MotifObjective(copy(A), copy(mask), lambda, schur_penalty)   # owned snapshot
     records = __fit_restarts(objective, starts, solver)
     selected = select_lowest_final_loss(records)
     status = selected === nothing ? :all_failed : :ok
@@ -496,8 +500,9 @@ end
 # nonzero sign is a valid component, and the orthogonality check controls the
 # magnitude.
 function __validated_starts(starts, n, orthogonality_tol; special = true)
-    isempty(starts) && throw(ArgumentError("starts must contain at least one basis"))
-    owned = map(copy, collect(starts))
+    # Copy each start as it is yielded, in one pass: a generator may refill one buffer.
+    owned = [copy(start) for start in starts]
+    isempty(owned) && throw(ArgumentError("starts must contain at least one basis"))
     for (k, start) in enumerate(owned)
         size(start) == (n, n) || throw(ArgumentError(
             "start $k must be $n x $n, got $(size(start))"))
@@ -570,8 +575,11 @@ function __initial_failure(objective, start)
 end
 
 function __stopping_criterion(options::SolverOptions)
+    # Manopt's gradient test is strict, so a zero tolerance would miss an exactly zero
+    # gradient, whose next conjugate gradient coefficient is 0/0. The smallest positive
+    # threshold accepts only that case.
     criterion = Manopt.StopAfterIteration(options.max_iterations) |
-                Manopt.StopWhenGradientNormLess(options.gradient_tol) |
+                Manopt.StopWhenGradientNormLess(max(options.gradient_tol, nextfloat(0.0))) |
                 Manopt.StopWhenStepsizeLess(options.min_stepsize)
     if isfinite(options.max_time)
         criterion = criterion |
@@ -591,6 +599,12 @@ function __run_restart(objective, manifold, index, start, options)
     if initial_failure !== nothing
         return __restart_record(objective, manifold, index, start, copy(start),
             [initial_failure], 0, 0, 0, 0.0, options.orthogonality_tol)
+    end
+    # Manopt tests the gradient only after a step, and even a zero step moves the basis by
+    # roundoff, off an exactly zero gradient. Positive tolerances keep Manopt's behavior.
+    if iszero(options.gradient_tol) && iszero(Manifolds.project(manifold, start, __egrad(objective, start)))
+        return __restart_record(objective, manifold, index, start, copy(start),
+            [:gradient_tol], 0, 0, 0, 0.0, options.orthogonality_tol)
     end
     workspace = __workspace(objective, start)
     embedded = __embedded_objective(objective, workspace, start)

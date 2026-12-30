@@ -184,7 +184,8 @@ gradient (Manopt.jl) and the same validated, copied starts, failure records and 
 contract as `fit_motif`. `solver` is required: the exact-L1 search has no budget in
 the paper, and the paper's continuation budget (40n iterations per epsilon, Appendix
 J, Table J1) is not a `SolverOptions` default. Returns an `EntryL1Fit`; the valid
-restart of lowest final exact L1 loss is selected, ties to the lower index.
+restart of lowest final exact L1 loss is selected, ties to the lower index. The stored
+`objective` owns a copy of `A`, shared by the restarts and continuation stages.
 
 `smoothing` is required:
 
@@ -223,7 +224,7 @@ relative to eps.
 function fit_entry_l1(A; starts, solver::SolverOptions, smoothing)
     smoothing in (:none, :epsilon_continuation) || throw(ArgumentError(
         "smoothing must be :none or :epsilon_continuation, got $(repr(smoothing))"))
-    objective = EntryL1Objective(A)
+    objective = EntryL1Objective(copy(A))   # owned snapshot, shared by every stage
     n = size(objective.A, 1)
     manifold = Manifolds.OrthogonalMatrices(n)
     # Certification refers to the exact L1, which is nonsmooth under either smoothing.

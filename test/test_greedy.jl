@@ -236,3 +236,20 @@ end
     @test_throws ArgumentError fit(A, M; max_sweeps = Inf)
     @test_throws ArgumentError greedy_schur(A, M; orders = [[1, 2]], max_sweeps = 1, neighborhood = :adjacent)
 end
+
+@testset "repeated zero eigenvalues are rejected whatever their signs" begin
+    M = chain_mask(2)
+    scalar(X) = greedy_schur(X, M; orders = [[1, 2]], max_sweeps = 1, neighborhood = :all_swaps)
+    blocks(X) = greedy_schur_blocks(X, M; block_orders = [[1, 2]], angle_grid = [0.0],
+        max_sweeps = 1, max_angle_sweeps = 1, neighborhood = :all_swaps)
+    for solve in (scalar, blocks)
+        @test_throws ArgumentError solve([0.0 1; 0 -0.0])
+        @test_throws ArgumentError solve([0.0 1; 0 0.0])
+        # Distinct values stay eligible however close they are.
+        @test solve([1.0 1; 0 nextfloat(1.0)]).status == :ok
+    end
+    distinct = SchurMOReplication.__greedy_distinct
+    @test !distinct([complex(1.0, 0.0), complex(1.0, -0.0)])
+    @test distinct([complex(0.0, 1.0), complex(-0.0, -1.0)])
+    @test distinct([0.0, nextfloat(0.0)])
+end

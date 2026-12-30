@@ -210,6 +210,7 @@ struct Poisoned <: AbstractMatrix{Float64}
 end
 Base.size(P::Poisoned) = size(P.data)
 Base.getindex(P::Poisoned, i::Int, j::Int) = P.data[i, j]
+Base.copy(P::Poisoned) = Poisoned(copy(P.data))    # the fit copies its input; keep the type
 function SchurMOReplication.__endpoint_losses(o::SmoothedEntryL1Objective{Poisoned}, T, Q)
     losses = SchurMOReplication.__smoothed_entry_l1_losses(T, o.epsilon)
     return o.epsilon == 1e-3 && det(Q) < 0 ? merge(losses, (total = NaN,)) : losses

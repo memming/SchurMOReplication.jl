@@ -549,7 +549,7 @@ function __greedy_blocks(A, M, U, Z, orders, grid, max_sweeps, max_angle_sweeps;
     rows = cumsum([1; sizes[1:(end - 1)]])
     spectrum = reduce(vcat, [complex.(LinearAlgebra.eigvals(U[r:(r + s - 1), r:(r + s - 1)]))
                              for (r, s) in zip(rows, sizes)])
-    allunique(spectrum) || throw(ArgumentError(
+    __greedy_distinct(spectrum) || throw(ArgumentError(
         "greedy_schur_blocks requires distinct returned Schur eigenvalues"))
     records = map(enumerate(starts)) do (index, order)
         if all(==(1), sizes)

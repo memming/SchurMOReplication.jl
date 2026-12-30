@@ -46,9 +46,12 @@ Components of the Appendix F objective at `Q`, with `T = Q' * A * Q`:
 `negative = sum(min.(T, 0) .^ 2)`, `sparsity = sum(abs, Q)`, and
 `total = band + lambda_neg * negative + lambda_sparse * sparsity`.
 Evaluated as written for any square `Q`; orthogonality is not checked here.
+`M` and `Q` must have the size of `A`.
 """
-epg_losses(A, M, lambda_neg, lambda_sparse, Q) =
-    __epg_losses(Q' * (A * Q), Q, M, lambda_neg, lambda_sparse)
+function epg_losses(A, M, lambda_neg, lambda_sparse, Q)
+    __check_evaluation_sizes(A, M, Q)
+    return __epg_losses(Q' * (A * Q), Q, M, lambda_neg, lambda_sparse)
+end
 
 function __epg_losses(T, Q, M, lambda_neg, lambda_sparse)
     band = zero(eltype(T))
@@ -81,8 +84,10 @@ Ambient gradient of `epg_losses(...).total` with respect to `Q`:
 `A * Q * G_T' + A' * Q * G_T + lambda_sparse * sign.(Q)`. The last term is a chosen
 subgradient of `sum(abs, Q)` with `sign(0) = 0`; at a zero entry of `Q` it is not a
 derivative, and its directional slope can differ from the one-sided derivative.
+`M` and `Q` must have the size of `A`.
 """
 function epg_egrad(A, M, lambda_neg, lambda_sparse, Q)
+    __check_evaluation_sizes(A, M, Q)
     AQ = A * Q
     T = Q' * AQ
     GT = __epg_gradient_wrt_T!(similar(T), T, M, lambda_neg)
@@ -208,7 +213,8 @@ each explicit start, with the same validated, copied starts, Riemannian conjugat
 gradient, failure records and RNG contract as `fit_motif`. Every valid endpoint is
 rounded with `greedy_permutation`; the restart with the lowest rounded off-band loss
 `sum((mask .* A[p, p]) .^ 2)` is selected (`select_lowest_rounded_loss`). Anatomy
-plays no part in selection.
+plays no part in selection. As in `fit_motif`, the stored `objective` owns copies of `A`
+and `mask`, shared by the restarts.
 
 The weights have no defaults. The paper's Table F1 reports `lambda_neg = 0.25`,
 `lambda_sparse = 0.75`, `circular_band_mask(46, 4)`, 50 restarts, a CG cap of 25,000
@@ -223,7 +229,7 @@ as `:stopped_uncertified` in `endpoints`; finite
 valid endpoints remain selectable.
 """
 function fit_epg(A, mask; lambda_neg, lambda_sparse, starts, solver::SolverOptions = SolverOptions())
-    objective = EPGObjective(A, mask, lambda_neg, lambda_sparse)
+    objective = EPGObjective(copy(A), copy(mask), lambda_neg, lambda_sparse)   # owned snapshot
     records = __fit_restarts(objective, starts, solver)
     nonsmooth = __nonsmooth(objective)
     endpoints = [__epg_endpoint(objective, record, nonsmooth) for record in records]

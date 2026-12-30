@@ -85,7 +85,7 @@ function cyclic_kendall_error(groups::AbstractVector{<:AbstractVector{<:Integer}
     for (g, members) in enumerate(groups), x in members
         group[x] = g
     end
-    position = invperm(recovered)
+    position = invperm(Int.(recovered))   # signed: the ranks below subtract before mod
     comparable = count(group[x] != group[y] for x in 1:n for y in (x + 1):n)
     comparable == 0 && return (; error = missing, discordant = 0, comparable = 0, alignment = nothing)
 

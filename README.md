@@ -171,8 +171,9 @@ n = size(A, 1)
 ```
 
 Report the seed, starts, mask, weights and solver settings with every result.
-A fit keeps its starts, matrix, mask, weight and solver settings, but not the
-seed that drew the starts, so record the seed yourself.
+A fit keeps its own copies of its starts, matrix and mask, so later changes to
+the input arrays do not affect it. It also keeps the weight and solver
+settings, but not the seed that drew the starts, so record the seed yourself.
 These settings are a starting point, not universal values; pass
 `paper_solver` from "Matching the paper" to follow the paper's optimizer.
 
@@ -247,6 +248,8 @@ given `succeeds`, pass that test.
 passes it without visiting it and without a success.
 The returned width is a searched successful width, not a certified minimum,
 and `b.evaluations` keeps every fit.
+Each evaluation's `successful_restarts` lists the restarts that passed the test;
+with `succeeds`, the restart selected by lowest loss need not be one of them.
 
 ### Modules: `best_split` and `blockify`
 

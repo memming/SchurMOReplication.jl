@@ -171,3 +171,32 @@ end
         @test fit.status == :ok && fit.selected == 1
     end
 end
+
+@testset "fits own their inputs: overwriting the caller's arrays changes nothing" begin
+    solver = SolverOptions(max_iterations = 5)
+    A0, M0 = [0.0 0.5; 1 0.25], [0.0 0; 1 0]
+    starts = [[1.0 0; 0 1], [0.6 -0.8; 0.8 0.6]]
+    fits = (
+        ((A, M) -> fit_motif(A, M; lambda = 0.5, starts, solver),
+            (o, Q) -> motif_losses(o.A, o.mask, o.lambda, Q)),
+        ((A, M) -> fit_epg(A, M; lambda_neg = 0.25, lambda_sparse = 0.75, starts, solver),
+            (o, Q) -> epg_losses(o.A, o.mask, o.lambda_neg, o.lambda_sparse, Q)),
+        ((A, M) -> fit_entry_l1(A; starts, solver, smoothing = :none),
+            (o, Q) -> entry_l1_losses(o.A, Q)),
+        ((A, M) -> fit_entry_l1(A; starts, solver, smoothing = :epsilon_continuation),
+            (o, Q) -> entry_l1_losses(o.A, Q)))
+    for (fit, replay) in fits
+        A, M = copy(A0), copy(M0)
+        result = fit(A, M)
+        A .= 7
+        M .= 0
+        o = result.objective
+        @test o.A == A0
+        hasproperty(o, :mask) && @test o.mask == M0
+        for r in result.restarts
+            @test r.T == r.Q' * (o.A * r.Q)
+            now = replay(o, r.Q)
+            @test all(k -> now[k] == r.losses[k], filter(!=(:total), keys(now)))
+        end
+    end
+end
