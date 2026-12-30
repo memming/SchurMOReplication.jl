@@ -464,21 +464,21 @@ button reads the same information from [CITATION.cff](CITATION.cff).
   author  = {Park, Il Memming},
   title   = {{SchurMOReplication.jl}: an independent {Julia} replication of {SchurMO}},
   year    = {2026},
-  version = {0.2.0},
-  doi     = {10.5281/zenodo.25779126},
+  version = {0.2.1},
+  doi     = {10.5281/zenodo.25780836},
   url     = {https://github.com/memming/SchurMOReplication.jl},
   license = {MIT},
   note    = {Not the authors' code}
 }
 ```
 
-The DOI above is that of version 0.2.0 on Zenodo; for another version, use its
+The DOI above is that of version 0.2.1 on Zenodo; for another version, use its
 own DOI, listed under the concept DOI
 [10.5281/zenodo.25779125](https://doi.org/10.5281/zenodo.25779125), which
-always resolves to the latest version. `@software` is a biblatex entry type; with a BibTeX style that lacks it, use
-`@misc` with the same fields and put the version in `note`. For example: "We
-used SchurMOReplication.jl v0.2.0 (Park, 2026), an independent implementation
-of SchurMO (Lanine et al., 2026)."
+always resolves to the latest version. `@software` is a biblatex entry type;
+with a BibTeX style that lacks it, use `@misc` with the same fields and put the
+version in `note`. For example: "We used SchurMOReplication.jl v0.2.1 (Park,
+2026), an independent implementation of SchurMO (Lanine et al., 2026)."
 
 ## License
 
