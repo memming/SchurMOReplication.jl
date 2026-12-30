@@ -38,6 +38,13 @@ def rotation(degrees):
     return np.array([[c, -s], [s, c]])
 
 
+def reverse_mode_signs(q, t):
+    # Reverse two columns so that the new basis still has determinant +1.
+    signs = np.ones(len(q))
+    signs[[0, 2]] = -1
+    return q * signs, signs[:, None] * t * signs
+
+
 def roles(n):
     row, col = np.indices((n, n))
     return np.select([row == col, row == col + 1], [SELF, LINK], default=OUTSIDE)

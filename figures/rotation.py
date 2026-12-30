@@ -2,39 +2,40 @@
 
 import numpy as np
 from film import FigureScene, caption, label, title
+from hinton import Weights, grid
 from manim import *
-from palette import GRID, INK, LINK_TEXT, MUTED, PAPER, SELF, SELF_TEXT
+from palette import GRID, INK, LINK_TEXT, OUTSIDE, PAPER, SELF, SELF_LIGHT, SELF_TEXT
 from visuals import TURN, load_chain, rotation
 
 
-def set_entries(matrix, values):
-    for entry, value in zip(matrix.get_entries(), values.flat, strict=True):
-        rounded = round(float(value), 2)
-        if entry.get_value() != rounded:
-            entry.set_value(rounded or 0.0)
-
-
-def matrix_row(label, values, height, color=INK):
-    # Reserve room for signs before fixing the bracket positions.
-    matrix = DecimalMatrix(
-        np.full((2, 2), -1.0),
-        element_to_mobject_config={
-            "num_decimal_places": 2,
-            "font_size": 37,
-            "edge_to_fix": RIGHT,
-            "color": color,
-        },
-        h_buff=1.56,
-        v_buff=0.59,
-        bracket_v_buff=0.16,
-        bracket_h_buff=0.19,
-        element_alignment_corner=RIGHT,
-    )
-    matrix.get_brackets().set_color(color)
-    matrix.move_to([4.50, height, 0])
-    set_entries(matrix, values)
-    lhs = MathTex(label, color=color, font_size=41).next_to(matrix, LEFT, buff=0.24)
-    return VGroup(lhs, matrix)
+def network(board):
+    """Show the two off-diagonal directions in the same order as the tiles."""
+    middle = board.get_bottom() + 0.53 * DOWN
+    nodes = VGroup()
+    for i, side in enumerate((LEFT, RIGHT), start=1):
+        dot = Circle(
+            radius=0.26,
+            color=SELF_TEXT,
+            stroke_width=2.2,
+            fill_color=SELF_LIGHT,
+            fill_opacity=1,
+        ).move_to(middle + 0.99 * side)
+        nodes.add(VGroup(dot, label(str(i), 25, INK, BOLD).move_to(dot)))
+    arrows = VGroup()
+    for source, color in [(RIGHT, OUTSIDE), (LEFT, LINK_TEXT)]:
+        offset = 0.13 * rotate_vector(source, PI / 2)
+        arrows.add(
+            Arrow(
+                middle + 0.66 * source + offset,
+                middle - 0.66 * source + offset,
+                buff=0,
+                path_arc=0.68,
+                color=color,
+                tip_length=0.17,
+                stroke_width=4.5,
+            )
+        )
+    return VGroup(nodes, arrows)
 
 
 class RotateBasis(FigureScene):
@@ -43,160 +44,149 @@ class RotateBasis(FigureScene):
         pair = load_chain()["reference"][:2, :2]
         basis = rotation(TURN)
         A = basis @ pair @ basis.T
+        limit = abs(pair).max()
         angle = ValueTracker(0)
-        origin = np.array([-3.77, -0.07, 0])
-        radius = 2.03
+
+        left = grid(2, side=3.78, rule=2.5).to_edge(LEFT, buff=0.54).shift(UP * 0.10)
+        right = grid(2, side=left.width, rule=2.5).to_edge(RIGHT, buff=0.54).match_y(left)
+        fixed = Weights(left, A, limit)
+        moving = Weights(right, A, limit)
+        original_links, links = network(left), network(right)
+        heading = title("Can a rotation reveal a one-way link?")
+        names = VGroup(
+            MathTex(r"A", font_size=43, color=INK).match_x(left),
+            MathTex(r"Q = [q_1\ q_2]", font_size=41, color=SELF_TEXT),
+            MathTex(r"T = Q^\top A Q", font_size=41, color=INK).match_x(right),
+        ).set_y(2.48)
+
+        # The arrows are the columns of Q. The pale axes stay fixed for reference.
+        origin = left.get_y() * UP
+        radius = left.width / 2
+        circle = Circle(radius=radius, color=GRID, stroke_width=2.8).move_to(origin)
+        axes = VGroup(
+            *[
+                Line(origin - radius * u, origin + radius * u, color=GRID, stroke_width=2)
+                for u in (RIGHT, UP)
+            ]
+        )
+        labels = [MathTex(rf"q_{i}", color=SELF_TEXT, font_size=42) for i in (1, 2)]
+        image_label = MathTex(r"Aq_2", color=INK, font_size=39)
+        for tag in [*labels, image_label]:
+            tag.add_background_rectangle(color=PAPER, opacity=1, buff=0.045)
+        guide = DashedLine(
+            ORIGIN, RIGHT, dash_length=0.095, dashed_ratio=0.62, color=OUTSIDE, stroke_width=4.5
+        )
 
         def point(v):
             return origin + radius * np.append(v, 0)
 
         def vector(v, color):
-            return Arrow(origin, point(v), buff=0, color=color, stroke_width=5, tip_length=0.18)
+            return Arrow(origin, point(v), buff=0, color=color, stroke_width=6, tip_length=0.20)
 
-        circle = Circle(radius=radius, color=GRID, stroke_width=3).move_to(origin)
-        axes = VGroup(
-            *[
-                Line(origin - radius * u, origin + radius * u, stroke_width=2, color=GRID)
-                for u in (RIGHT, UP)
-            ]
-        )
-        labels = [MathTex(rf"q_{i}", color=SELF_TEXT, font_size=40) for i in (1, 2)]
-
-        def moving_axes():
-            q1, q2 = rotation(angle.get_value()).T
-            corner = VMobject(color=SELF, stroke_width=2.5).set_points_as_corners(
-                [point(0.10 * v) for v in (q1, q1 + q2, q2)]
-            )
-            turn = Arc(
-                radius=0.63,
-                angle=angle.get_value() * DEGREES,
-                arc_center=origin,
-                color=SELF,
-                stroke_width=3,
+        def directions(q):
+            q1, q2 = q.T
+            corner = VMobject(color=SELF, stroke_width=3).set_points_as_corners(
+                [point(0.13 * v) for v in (q1, q1 + q2, q2)]
             )
             return VGroup(
-                turn,
+                *[
+                    Arc(
+                        radius=radius,
+                        start_angle=start,
+                        angle=angle.get_value() * DEGREES,
+                        arc_center=origin,
+                        stroke_width=4.5,
+                        color=SELF,
+                    )
+                    for start in (0, PI / 2)
+                ],
                 corner,
                 vector(q1, SELF_TEXT),
                 vector(q2, SELF_TEXT),
-                labels[0].copy().move_to(point(1.19 * q1)),
-                labels[1].copy().move_to(point(1.19 * q2)),
+                labels[0].copy().move_to(point(0.69 * q1 - 0.21 * q2)),
+                labels[1].copy().move_to(point(0.69 * q2 - 0.21 * q1)),
             )
 
-        heading = title("What does a rotation matrix do?")
-        note = caption("The columns of Q are perpendicular unit vectors.")
-        unit = MathTex(r"Q^\top Q = I", font_size=42, color=MUTED).move_to([3.28, -1.91, 0])
-        trig = MathTex(
-            r"Q(\theta)=\begin{bmatrix}\cos\theta & -\sin\theta \\ \sin\theta & \cos\theta\end{bmatrix}",
-            font_size=40,
-            color=INK,
-        ).move_to([3.28, 0, 0])
-        Q_row = matrix_row(r"Q = [q_1\ q_2] \approx", np.eye(2), 1.90, SELF_TEXT)
-        theta = DecimalNumber(
-            0, num_decimal_places=1, unit=r"^\circ", edge_to_fix=RIGHT, font_size=36, color=INK
-        )
-        theta.move_to([-1.06, 2.52, 0])
-        prefix = MathTex(r"\theta=", color=INK, font_size=36).next_to(theta, LEFT, buff=0.12)
-        directions = always_redraw(moving_axes)
-
-        def update_q(group):
-            degrees = angle.get_value()
-            group[0].set_value(round(degrees, 1) or 0.0)
-            group[2].next_to(group[0], LEFT, buff=0.12)
-            set_entries(group[1][1], rotation(degrees))
-
-        controls = VGroup(theta, Q_row, prefix)
-        controls.add_updater(update_q)
-        self.add(heading, axes, circle, controls, directions, trig, unit, note)
-        self.wait(1.6)
-        self.play(angle.animate.set_value(90), run_time=3.0)
-        self.wait(0.65)
-        self.play(angle.animate.set_value(0), run_time=2.3)
-
-        question = title("Can a turn remove a coupling?")
-        fixed = matrix_row(r"A =", A, 0)
-        T_row = matrix_row(r"T = Q^\top A Q \approx", A, -1.90)
-        for entry, color in zip(
-            T_row[1].get_entries(), (SELF_TEXT, INK, LINK_TEXT, SELF_TEXT), strict=True
-        ):
-            entry.set_color(color)
-        map_note = caption("Keep A fixed. Read its action in the rotating basis.")
-        self.play(FadeOut(heading, unit, trig, note), run_time=0.38)
-        self.play(FadeIn(question, fixed, T_row, map_note), run_time=0.65)
-        self.wait(1.85)
-
-        image_label = MathTex(r"Aq_2", color=INK, font_size=36)
-        image_label.add_background_rectangle(color=PAPER, opacity=1, buff=0.04)
-
-        def action():
-            q1, q2 = rotation(angle.get_value()).T
+        def projection(q):
+            q1, q2 = q.T
             image = A @ q2
-            # The dashed segment is the component T_12 q1, translated by T_22 q2.
+            # The dashed segment is T_12 q1, translated by T_22 q2.
             foot = point((q2 @ image) * q2)
             tip = point(image)
             part = float(q1 @ image)
-            marks = VGroup(
-                Line(origin, foot, color=SELF, stroke_width=3),
+            segment = guide.copy()
+            if abs(part) > 1e-10:
+                segment.put_start_and_end_on(foot, tip)
+            else:
+                segment.set_opacity(0)
+            return VGroup(
+                Line(origin, point(-q2), color=SELF, stroke_width=3),
+                segment,
                 vector(image, INK),
-                image_label.copy().next_to(tip, LEFT, buff=0.13),
+                image_label.copy().next_to(tip, LEFT, buff=0.10).shift(UP * 0.22),
             )
-            if abs(part) > 1e-6:
-                marks.add(
-                    DashedLine(
-                        foot, tip, dash_length=0.09, dashed_ratio=0.62, color=INK, stroke_width=3.5
-                    )
-                )
-            return marks
 
-        geometry = action()
-        backward = T_row[1].get_entries()[1]
-        box = SurroundingRectangle(backward, color=INK, corner_radius=0, buff=0.13, stroke_width=2)
-        component = (
-            VGroup(
-                label("The dashed segment shows", 30),
-                MathTex(r"T_{12},", color=INK, font_size=36),
-                label("the component of", 30),
-                MathTex(r"Aq_2", color=INK, font_size=36),
-                label("along", 30),
-                MathTex(r"q_1.", color=INK, font_size=36),
-            )
-            .arrange(RIGHT, buff=0.12)
-            .match_y(note)
+        directions_now = directions(np.eye(2))
+        component = projection(np.eye(2))
+        intro = caption("A stays fixed. The dark square marks the link from mode 2 to mode 1.")
+        self.add(
+            heading,
+            names,
+            left,
+            right,
+            fixed,
+            moving,
+            original_links,
+            links,
+            axes,
+            circle,
+            directions_now,
+            intro,
         )
-        self.play(FadeOut(map_note), run_time=0.25)
-        self.play(FadeIn(geometry, component), Create(box), run_time=0.65)
-        self.wait(1.5)
+        self.wait(0.35)
+        self.play(
+            Circumscribe(moving[1], color=OUTSIDE, buff=0.09, stroke_width=4, time_width=0.84),
+            run_time=1.3,
+        )
+        self.wait(0.85)
+        image_note = caption("The black arrow shows where A sends the second basis vector.")
+        self.play(FadeOut(intro), run_time=0.25)
+        self.play(FadeIn(component, image_note), run_time=0.60)
+        self.wait(1.55)
+        follow = caption("The dashed length and the dark area in T measure the same link.")
+        self.play(FadeOut(image_note), run_time=0.25)
+        self.play(FadeIn(follow), run_time=0.40)
+        self.wait(0.45)
 
-        def update_map(group):
+        def turn(group):
             q = rotation(angle.get_value())
-            set_entries(group[0][1], q.T @ A @ q)
-            group[1].become(action())
+            t = q.T @ A @ q
+            group[0].become(directions(q))
+            group[1].become(projection(q))
+            group[2].set_values(t)
+            # Fade the returning edge as the last of its weight disappears.
+            arrow = group[3][1][0]
+            opacity = min(1.0, abs(t[0, 1]) / 0.12)
+            arrow.set_stroke(opacity=opacity)
+            arrow.tip.set_fill(opacity=opacity)
 
-        effect = VGroup(T_row, geometry)
-        effect.add_updater(update_map)
+        live = VGroup(directions_now, component, moving, links)
+        live.add_updater(turn)
         # These were introduced separately. Attach their shared updater to the scene.
-        self.add(effect)
+        self.add(live)
         self.play(angle.animate.set_value(TURN), run_time=6.0, rate_func=linear)
-        effect.clear_updaters()
-        controls.clear_updaters()
-        directions.clear_updaters()
-        self.wait(0.5)
+        live.clear_updaters()
+        self.wait(0.45)
 
-        result = basis.T @ A @ basis
-        aligned = MathTex(
-            rf"Aq_2 = {result[1, 1]:.1f}\,q_2,\qquad T_{{12}}=0", color=INK, font_size=38
-        ).move_to([-3.77, -2.54, 0])
-        zero = caption("A maps the second axis onto itself. The backward link vanishes.")
-        self.play(FadeOut(component), run_time=0.25)
-        self.play(FadeIn(aligned, zero), run_time=0.48)
-        self.wait(2.45)
-        forward = T_row[1].get_entries()[2]
-        link = SurroundingRectangle(
-            forward, color=LINK_TEXT, corner_radius=0, buff=0.13, stroke_width=3
+        aligned = caption("A maps the second axis onto itself. The backward link vanishes.")
+        self.play(FadeOut(follow), run_time=0.25)
+        self.play(FadeIn(aligned), run_time=0.45)
+        self.wait(1.85)
+        forward = caption("In this basis, mode 1 drives mode 2. There is no link back.")
+        self.play(FadeOut(aligned), run_time=0.25)
+        self.play(
+            FadeIn(forward),
+            Circumscribe(moving[2], color=LINK_TEXT, buff=0.05, stroke_width=4),
+            run_time=1.1,
         )
-        final = caption(
-            f"The forward link remains. Mode 1 drives mode 2 with weight {result[1, 0]:.0f}."
-        )
-        self.play(FadeOut(zero, box), run_time=0.30)
-        self.play(FadeIn(final), Create(link), run_time=0.55)
-        self.wait(2.2)
+        self.wait(1.65)

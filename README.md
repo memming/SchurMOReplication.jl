@@ -31,28 +31,39 @@ The lower Schur form still allows links that skip modes.
 
 Read down the first column of the fitted matrix.
 `T[1, 1]` gives mode 1's self-interaction, and `T[2, 1]` links mode 1 to mode 2.
-Each mode is a weighted combination of the original variables.
-A link between modes alone cannot identify a synapse.
+Imagine the 12 input variables are neurons.
+Then `A[2, 1]` gives the weight from neuron 1 to neuron 2.
+In this example each mode mixes all 12 neurons,
+so `T[2, 1]` combines **all 144 weights**.
+The [sign of this mode link](figures/README.md#what-does-one-arrow-tell-us) can flip
+while every weight in `A` stays the same.
+One positive link in `T` cannot identify an excitatory synapse.
 
-[Rotate two axes (26 s, MP4)](figures/rotation.mp4?raw=true)
-| [Fit the chain (35 s, MP4)](figures/hidden-chain.mp4?raw=true)
+[Rotate two axes (18 s, MP4)](figures/rotation.mp4?raw=true)
+| [Fit and interpret a chain (1 min 27 s, MP4)](figures/hidden-chain.mp4?raw=true)
 | [Rebuild the visuals](figures/)
 
 <details>
 <summary>How can a rotation make a link disappear? (looping GIF)</summary>
 
-In this two-mode illustration, the columns of `Q` rotate while `A` stays fixed.
-When `A` maps the second axis onto itself, the backward link `T[1, 2]`
-vanishes and the forward link `T[2, 1]` remains.
+Follow the two arrows that form the columns of `Q`.
+As they turn, the dashed segment and the dark square on the right shrink together.
+Both measure the backward link from mode 2 to mode 1.
 
-![The two columns of Q turn together. After a 45-degree clockwise turn, A maps q2 to -0.4 times q2. Its component along q1 is zero, while the link from mode 1 to mode 2 has weight one.](figures/rotation.gif)
+![The left Hinton diagram holds A fixed. After the two basis vectors turn clockwise by 45 degrees, A sends q2 along its own axis. The top right square in T and the return arrow disappear. The forward link remains.](figures/rotation.gif)
 
 </details>
 
 <details>
-<summary>Watch SchurMO fit the 12-mode chain (looping GIF)</summary>
+<summary>What does a link in the fitted chain mean? (looping GIF)</summary>
 
-![SchurMO penalizes backward links and jumps of two or more steps, then rotates the basis while the input stays fixed. The first three columns of Q show the signed weights of the fitted modes.](figures/hidden-chain.gif)
+At 0:27, compare row 2, column 1 in the input and the fitted chain.
+At 1:13, follow neuron 5 through the first link.
+Reversing the sign of mode 1 flips both the neuron's weight and the link.
+The two changes cancel.
+The sign of a mode link alone cannot tell us whether a synapse is excitatory.
+
+![SchurMO fits a chain while keeping the input fixed. The first mode link sums 144 signed contributions. Reversing modes 1 and 3 changes the signs of both arrows shown. Neuron 5 sends the same contribution through the first link either way.](figures/hidden-chain.gif)
 
 </details>
 
