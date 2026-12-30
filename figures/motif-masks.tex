@@ -3,14 +3,13 @@
 \input{style}
 \begin{document}
 \begin{tikzpicture}[x=1mm,y=-1mm]
-  \canvas{76}
-  \node[headline] at (9,10) {Where do penalties apply?};
-  \key{free}{105}{10}{No penalty}
-  \key{schur}{136}{10}{Real Schur term}
-  \key{motif}{175}{10}{Motif mask}
-  \draw[rule] (9,16.5) -- (199,16.5);
-  \maskview{37}{Chain}{\chainMask}{Allow self and one step forward}
-  \maskview{104}{Band of width 2}{\bandMask}{Allow self and up to two steps forward}
-  \maskview{171}{Split into two modules}{\splitMask}{Penalize only cross-group links}
+  \canvas{101}
+  \node[kicker] at (9,7) {SCHURMO\quad /\quad MOTIFS};
+  \node[detail,anchor=east] at (201,7) {Source in column $j$\qquad Target in row $i$};
+  \node[headline] at (9,16) {Which links are free of penalty?};
+  \node[anchor=east] at (201,16) {$\boldsymbol{/}$\enspace Real Schur term\qquad $\boldsymbol{\times}$\enspace Motif mask};
+  \maskview{37}{Chain}{\chainGraph}{\chainMask}{One step forward}
+  \maskview{105}{Band of width 2}{\bandGraph}{\bandMask}{One or two steps forward}
+  \maskview{173}{Two modules}{\splitGraph}{\splitMask}{Either way within each group}
 \end{tikzpicture}
 \end{document}

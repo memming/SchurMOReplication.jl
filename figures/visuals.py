@@ -4,11 +4,25 @@ import tomllib
 from pathlib import Path
 
 import numpy as np
+from palette import (
+    GRID,
+    INK,
+    LINK,
+    LINK_LIGHT,
+    LINK_TEXT,
+    MUTED,
+    OUTSIDE,
+    PAPER,
+    SELF,
+    SELF_LIGHT,
+    SELF_TEXT,
+)
 
 BUILD = Path(__file__).resolve().parents[1] / ".tmp" / "build"
-PAPER, INK, MUTED = "#F6F5F0", "#162437", "#49596B"
-GRID, CELL = "#DDE1E1", "#FFFFFF"
-SELF, NEXT, OUTSIDE = "#3C4B84", "#007974", "#B34125"
+TURN = -45  # Degrees in the separate two-mode illustration.
+# Upper facet inside a unit square centered on the origin, with y pointing up.
+# The two facets leave about 4% of the side length for both border and seam.
+FACET = np.array([[-0.432, 0.46, 0], [0.46, 0.46, 0], [0.46, -0.432, 0]])
 
 
 def load_chain():
@@ -18,9 +32,23 @@ def load_chain():
         }
 
 
+def rotation(degrees):
+    angle = np.deg2rad(degrees)
+    c, s = np.cos(angle), np.sin(angle)
+    return np.array([[c, -s], [s, c]])
+
+
 def roles(n):
     row, col = np.indices((n, n))
-    return np.select([row == col, row == col + 1], [SELF, NEXT], default=OUTSIDE)
+    return np.select([row == col, row == col + 1], [SELF, LINK], default=OUTSIDE)
+
+
+def motif_positions(data, key):
+    """Partition a motif into self terms, free links and the two penalties."""
+    mask = data[key].astype(bool)
+    i, j = np.indices(mask.shape)
+    schur = (i < j) & (key != "split")
+    return np.select([mask, schur, i == j], ["motif", "schur", "selfterm"], default="linkterm")
 
 
 def sides(matrix, limit):
@@ -44,14 +72,20 @@ if __name__ == "__main__":
         "ink": INK,
         "muted": MUTED,
         "gridline": GRID,
-        "cell": CELL,
         "selfterm": SELF,
-        "successor": NEXT,
+        "selftermlight": SELF_LIGHT,
+        "selftext": SELF_TEXT,
+        "linkterm": LINK,
+        "linktermlight": LINK_LIGHT,
+        "linktext": LINK_TEXT,
         "outside": OUTSIDE,
     }
     names = {code: name for name, code in palette.items()}
     lines = [rf"\definecolor{{{name}}}{{HTML}}{{{code[1:]}}}" for name, code in palette.items()]
+    # TikZ uses the matrix convention with y pointing down.
+    facet = " -- ".join(f"({x},{-y})" for x, y, _ in FACET)
     lines += [
+        rf"\def\tilefacet{{{facet} -- cycle}}",
         rf"\def\modes{{{n}}}",
         rf"\def\weight{{{data['weight']}}}",
         rf"\def\starts{{{data['starts']}}}",
@@ -66,14 +100,18 @@ if __name__ == "__main__":
         lines.append("}")
     for key in ("chain", "band", "split"):
         lines.append(rf"\def\{key}Mask{{%")
-        mask = data[key]
-        for (i, j), penalized in np.ndenumerate(mask):
-            if penalized:
-                kind = "motif"
-            elif i < j and key != "split":
-                kind = "schur"
-            else:
-                kind = "free"
+        positions = motif_positions(data, key)
+        for (i, j), kind in np.ndenumerate(positions):
             lines.append(rf"\maskcell{{{j}}}{{{i}}}{{{kind}}}")
+        lines.append("}")
+        lines.append(rf"\def\{key}Graph{{%")
+        # A link goes from column j to row i. Show reciprocal pairs only once.
+        for i, j in np.argwhere(positions == "linkterm"):
+            reciprocal = positions[j, i] == "linkterm"
+            if reciprocal and i < j:
+                continue
+            bend = 0 if i == j + 1 else (43 if j % 2 == 0 else -43)
+            tips = "bothways" if reciprocal else "oneway"
+            lines.append(rf"\edge{{{j + 1}}}{{{i + 1}}}{{{bend}}}{{{tips}}}")
         lines.append("}")
     (BUILD / "drawings.tex").write_text("\n".join(lines) + "\n", encoding="ascii")

@@ -1,20 +1,22 @@
 % From the repository root: make -C figures stills
 \documentclass[border=0pt]{standalone}
 \input{style}
-\newcommand{\maskrow}[4]{%
-  \draw[rule] (6,#1-3.5) -- (99,#1-3.5);
-  \maskgrid{(6,#1)}{4.5}{#3}
-  \node[heading,anchor=west] at (40,#1+8) {#2};
-  \node[anchor=west,align=left,text=muted] at (40,#1+18.5) {#4};}
+\newcommand{\maskrow}[5]{%
+  \draw[rule] (6,#1-4) -- (99,#1-4);
+  \maskgrid{(6,#1)}{5.7}{#4}
+  \node[heading] at (71,#1+4) {#2};
+  \network{71}{#1+17}{#3}
+  \node[detail] at (71,#1+30) {#5};}
 \begin{document}
 \begin{tikzpicture}[x=1mm,y=-1mm]
-  \canvas[105]{126}
-  \node[headline] at (6,9) {Where do penalties apply?};
-  \key{free}{7.6}{19}{No penalty}
-  \key{schur}{36}{19}{Real Schur term}
-  \key{motif}{76}{19}{Motif mask}
-  \maskrow{26}{Chain}{\chainMask}{Allow self and one\\step forward}
-  \maskrow{60}{Band of width 2}{\bandMask}{Allow self and up to\\two steps forward}
-  \maskrow{94}{Split into two modules}{\splitMask}{Penalize only links\\between groups}
+  \canvas[105]{155}
+  \node[kicker] at (6,6) {SCHURMO};
+  \node[detail,anchor=east] at (99,6) {Source in column $j$\quad Target in row $i$};
+  \node[headline,font=\rmfamily\bfseries\fontsize{17}{18}\selectfont] at (6,15)
+    {Which links are free of penalty?};
+  \node[anchor=west] at (6,23) {$\boldsymbol{/}$\enspace Real Schur term\qquad $\boldsymbol{\times}$\enspace Motif mask};
+  \maskrow{31}{Chain}{\chainGraph}{\chainMask}{One step forward}
+  \maskrow{73}{Band of width 2}{\bandGraph}{\bandMask}{One or two steps forward}
+  \maskrow{115}{Two modules}{\splitGraph}{\splitMask}{Either way within each group}
 \end{tikzpicture}
 \end{document}

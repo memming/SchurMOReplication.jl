@@ -1,42 +1,14 @@
 """One continuous scene. From the repository root, run make -C figures movie."""
 
-import subprocess
-from contextlib import ExitStack
-
 import numpy as np
+from film import FigureScene, caption, label, title
 from manim import *
-from visuals import (
-    CELL,
-    GRID,
-    INK,
-    MUTED,
-    NEXT,
-    OUTSIDE,
-    PAPER,
-    SELF,
-    load_chain,
-    percentage,
-    roles,
-    sides,
-)
-
-
-def label(text, size=27, color=INK, weight=NORMAL):
-    return Text(text, font="Lato", font_size=size, color=color, weight=weight)
-
-
-def title(text):
-    return Text(text, font="Libertinus Serif", font_size=41, weight=BOLD, color=INK).to_edge(
-        UP, buff=0.43
-    )
-
-
-def caption(text):
-    return label(text, 30).to_edge(DOWN, buff=0.46)
+from palette import GRID, INK, LINK, LINK_LIGHT, LINK_TEXT, MUTED, OUTSIDE, PAPER, SELF, SELF_LIGHT
+from visuals import FACET, load_chain, percentage, roles, sides
 
 
 def grid(n):
-    field = Square(side_length=4.14, fill_color=CELL, fill_opacity=1, stroke_width=0)
+    field = Square(side_length=4.14, fill_color=PAPER, fill_opacity=1, stroke_width=0)
     lines = VGroup()
     for k in range(n + 1):
         for direction in (RIGHT, DOWN):
@@ -47,30 +19,28 @@ def grid(n):
 
 
 def tile(color, size):
-    return Square(side_length=size, fill_color=color, fill_opacity=1, stroke_width=0)
+    if color == OUTSIDE:
+        return Square(side_length=size, fill_color=color, fill_opacity=1, stroke_width=0)
+    # Keep the outline and central seam inside the measured area at every size.
+    border = Square(side_length=size, fill_color=INK, fill_opacity=1, stroke_width=0)
+    light = SELF_LIGHT if color == SELF else LINK_LIGHT
+    facet = Polygon(*(size * FACET), fill_color=light, fill_opacity=1, stroke_width=0)
+    return VGroup(border, facet, facet.copy().rotate(PI, about_point=ORIGIN).set_fill(color))
 
 
-def striped(size):
-    cell = tile(interpolate_color(ManimColor(CELL), ManimColor(OUTSIDE), 0.28), size)
-    stripe = Line(cell.get_corner(DL), cell.get_corner(UR), color=OUTSIDE, stroke_width=2.4)
-    return VGroup(cell, stripe)
+def penalty(pitch, cross=False):
+    offset = 0.18 * pitch
+    slash = Line(offset * DL, offset * UR, color=OUTSIDE, stroke_width=3.2)
+    if cross:
+        return VGroup(slash, slash.copy().rotate(PI / 2))
+    return slash
 
 
 def key(shape, text):
     return VGroup(shape, label(text)).arrange(RIGHT, buff=0.17)
 
 
-class HiddenChain(Scene):
-    def setup(self):
-        self.camera.background_color = PAPER
-        self.fonts = ExitStack()
-        for filename in ("LibertinusSerif-Bold.otf", "Lato-Regular.ttf", "Lato-Bold.ttf"):
-            path = subprocess.check_output(["kpsewhich", filename], text=True).strip()
-            self.fonts.enter_context(register_font(path))
-
-    def tear_down(self):
-        self.fonts.close()
-
+class HiddenChain(FigureScene):
     def construct(self):
         data = load_chain()
         A, history = data["input"], data["iterate"]
@@ -99,7 +69,7 @@ class HiddenChain(Scene):
         input_marks = weights(left, A)
         legend = VGroup(
             key(tile(SELF, 0.26), "Self"),
-            key(tile(NEXT, 0.26), "One step forward"),
+            key(tile(LINK, 0.26), "One step forward"),
             key(tile(OUTSIDE, 0.26), "Off chain"),
         )
         legend.arrange(DOWN, aligned_edge=LEFT, buff=0.4).match_y(left)
@@ -108,13 +78,13 @@ class HiddenChain(Scene):
             *[tile(SELF, pitch * 0.91).move_to(center(right, i, i)) for i in range(n)]
         )
         links = VGroup(
-            *[tile(NEXT, pitch * 0.91).move_to(center(right, j + 1, j)) for j in range(n - 1)]
+            *[tile(LINK, pitch * 0.91).move_to(center(right, j + 1, j)) for j in range(n - 1)]
         )
         self.add(question, input_name, left, input_marks, right, target_name, intro, legend)
         self.play(LaggedStart(*map(GrowFromCenter, diagonal), lag_ratio=0.10), run_time=1.2)
         self.play(LaggedStart(*map(GrowFromCenter, links), lag_ratio=0.12), run_time=1.3)
         self.wait(1)
-        row, col = np.argwhere(colors == NEXT)[0] + 1
+        row, col = np.argwhere(colors == LINK)[0] + 1
         example = caption(
             f"Row {row}, column {col} carries the link from mode {col} to mode {row}."
         )
@@ -132,11 +102,11 @@ class HiddenChain(Scene):
         jumps = VGroup()
         for i, j in np.ndindex(n, n):
             if i < j:
-                above.add(striped(pitch * 0.90).move_to(center(right, i, j)))
+                above.add(penalty(pitch).move_to(center(right, i, j)))
             elif i > j + 1:
-                jumps.add(tile(OUTSIDE, pitch * 0.90).move_to(center(right, i, j)))
-        schur = key(striped(0.29), "Schur term")
-        mask = key(tile(OUTSIDE, 0.29), "Chain mask")
+                jumps.add(penalty(pitch, cross=True).move_to(center(right, i, j)))
+        schur = key(penalty(0.62), "Schur term")
+        mask = key(penalty(0.62, cross=True), "Chain mask")
         equal = VGroup(
             label("Equal weights", 24, MUTED),
             MathTex(rf"\lambda = {data['weight']}", font_size=34, color=INK),
@@ -201,7 +171,11 @@ class HiddenChain(Scene):
 
         index = ValueTracker(0)
         centers = [mark.get_center() for mark in current]
-        unit = tile(INK, pitch).points
+        # Scale the contour and both facets from the same unscaled template.
+        templates = {
+            color: [part.points for part in tile(color, pitch).family_members_with_points()]
+            for color in (SELF, LINK, OUTSIDE)
+        }
         anchor = value.get_center()
         previous = -1
 
@@ -211,10 +185,13 @@ class HiddenChain(Scene):
             if k == previous:
                 return
             previous = k
-            for mark, pos, size in zip(
-                group[0], centers, sides(history[k], limit).flat, strict=True
+            for mark, pos, size, color in zip(
+                group[0], centers, sides(history[k], limit).flat, colors.flat, strict=True
             ):
-                mark.set_points(unit * size + pos)
+                for part, unit in zip(
+                    mark.family_members_with_points(), templates[color], strict=True
+                ):
+                    part.set_points(unit * size + pos)
             iteration.set_value(k)
             value.become(label(percentage(data["outside"][k]), 39, OUTSIDE, BOLD).move_to(anchor))
 
@@ -260,14 +237,14 @@ class HiddenChain(Scene):
             arrow = Arrow(
                 patterns[j][0].get_right(),
                 patterns[j + 1][0].get_left(),
-                color=NEXT,
+                color=LINK_TEXT,
                 stroke_width=4.5,
                 tip_length=0.18,
                 buff=0.1,
             )
-            highlight = Square(side_length=pitch * 0.96, color=NEXT, stroke_width=4)
+            highlight = Square(side_length=pitch * 0.96, color=LINK_TEXT, stroke_width=4)
             highlight.move_to(center(right, j + 1, j))
-            entry = MathTex(rf"T_{{{j + 2},{j + 1}}}", font_size=26, color=NEXT)
+            entry = MathTex(rf"T_{{{j + 2},{j + 1}}}", font_size=26, color=LINK_TEXT)
             entry.next_to(arrow, UP, buff=0.13)
             self.play(
                 Create(highlight), GrowArrow(arrow), FadeIn(entry, patterns[j + 1]), run_time=1.15

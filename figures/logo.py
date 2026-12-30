@@ -6,6 +6,7 @@ from pathlib import Path
 from abductype import render
 from abductype.config import CAP, INK, PALETTE
 from abductype.fontbuild import glyph_shapes, kerning
+from palette import LINK, LINK_LIGHT, SELF, SELF_LIGHT
 
 shapes = glyph_shapes()
 pairs, _ = kerning(shapes)
@@ -14,7 +15,7 @@ glyphs = {d["glyph"].char: d["glyph"] for d in shapes.values()}
 cool = dict(
     zip(
         PALETTE.values(),
-        ("#DBE3F8", "#CFD6F8", "#B3BFFF", "#9DAAFF", "#C9CFF1", "#70B8B8", "#EEF1FF"),
+        ("#DBE3F8", SELF_LIGHT, "#B3BFFF", "#9DAAFF", "#C9CFF1", "#70B8B8", "#EEF1FF"),
         strict=True,
     )
 )
@@ -75,7 +76,7 @@ def logo():
     for k in range(5):
         row, col = (k + 1) // 2, k // 2
         tile = ET.SubElement(facets, "g", transform=f"translate({100 * col} {100 * row})")
-        light, dark = ("#B9EADD", "#2FB6AB") if k % 2 else ("#CFD6F8", "#919DDF")
+        light, dark = (LINK_LIGHT, LINK) if k % 2 else (SELF_LIGHT, SELF)
         ET.SubElement(tile, "path", fill=light, d="M0 0 H100 V100 Z")
         ET.SubElement(tile, "path", fill=dark, d="M0 0 L100 100 H0 Z")
     for (_, paths), y, scale in [(top, 0, 1), (bottom, CAP + gap, ratio)]:

@@ -22,9 +22,11 @@ a chain, a band or weakly coupled modules.
   </picture>
 </a>
 
-In the [12-mode example](#usage), the share of squared weight off the chain
-is **37.4%** in the input, **10.4%** in the default lower Schur basis and
-**below 0.001%** in the fitted basis.
+Dark squares mark entries off the chain.
+Color shows position, regardless of sign.
+In the [12-mode example](#usage), these entries account for **37.4%** of
+the squared weight in the input, **10.4%** in the default lower Schur basis
+and **below 0.001%** in the fitted basis.
 The lower Schur form still allows links that skip modes.
 
 Read down the first column of the fitted matrix.
@@ -32,11 +34,23 @@ Read down the first column of the fitted matrix.
 Each mode is a weighted combination of the original variables.
 A link between modes alone cannot identify a synapse.
 
-[Watch SchurMO fit the chain (35 s, silent MP4)](figures/hidden-chain.mp4?raw=true)
+[Rotate two axes (26 s, MP4)](figures/rotation.mp4?raw=true)
+| [Fit the chain (35 s, MP4)](figures/hidden-chain.mp4?raw=true)
 | [Rebuild the visuals](figures/)
 
 <details>
-<summary>Play the full animation here (looping GIF)</summary>
+<summary>How can a rotation make a link disappear? (looping GIF)</summary>
+
+In this two-mode illustration, the columns of `Q` rotate while `A` stays fixed.
+When `A` maps the second axis onto itself, the backward link `T[1, 2]`
+vanishes and the forward link `T[2, 1]` remains.
+
+![The two columns of Q turn together. After a 45-degree clockwise turn, A maps q2 to -0.4 times q2. Its component along q1 is zero, while the link from mode 1 to mode 2 has weight one.](figures/rotation.gif)
+
+</details>
+
+<details>
+<summary>Watch SchurMO fit the 12-mode chain (looping GIF)</summary>
 
 ![SchurMO penalizes backward links and jumps of two or more steps, then rotates the basis while the input stays fixed. The first three columns of Q show the signed weights of the fitted modes.](figures/hidden-chain.gif)
 
@@ -203,6 +217,10 @@ cost. So:
          alt="For a real spectrum the Schur term penalizes the strict upper triangle. The chain and width-two band masks penalize entries below their respective bands. The module split penalizes only links between groups, in both directions.">
   </picture>
 </a>
+
+Arrows show unpenalized links between modes.
+All three motifs also leave self-interactions unpenalized.
+A slash marks the real Schur penalty and a cross marks the motif penalty.
 
 - Lower Schur form throughout: `A = Q * T * Q'` with `T` lower
   (quasi-)triangular. Inputs are real square matrices with targets in rows

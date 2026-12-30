@@ -5,51 +5,74 @@
 \usepackage[serif,sans=false,mono=false]{libertinus-type1}
 \input{math_preamble}
 \usepackage{tikz}
-\usetikzlibrary{arrows.meta,patterns.meta}
+\usetikzlibrary{arrows.meta}
 \input{drawings}
 \pdfinfoomitdate=1
 \pdftrailerid{}
 \tikzset{
   every node/.style={inner sep=0pt,text=ink,font=\sffamily\fontsize{10}{12}\selectfont},
   headline/.style={anchor=west,font=\rmfamily\bfseries\fontsize{20}{22}\selectfont},
-  kicker/.style={anchor=west,text=successor,font=\sffamily\bfseries\fontsize{8}{10}\selectfont},
+  kicker/.style={anchor=west,text=muted,font=\sffamily\bfseries\fontsize{8}{10}\selectfont},
   heading/.style={font=\sffamily\bfseries\fontsize{12}{14}\selectfont},
-  formula/.style={anchor=east,font=\fontsize{12}{14}\selectfont},
-  detail/.style={text=muted,font=\sffamily\fontsize{9}{11}\selectfont},
+  formula/.style={anchor=east,font=\fontsize{13}{14}\selectfont},
+  number/.style={font=\rmfamily\bfseries\fontsize{20}{21}\selectfont},
+  detail/.style={text=muted,font=\sffamily\fontsize{9.5}{11}\selectfont},
   credit/.style={detail,font=\sffamily\fontsize{8.5}{10}\selectfont},
-  rule/.style={draw=ink!24!paper,line width=.35pt},
-  matrix grid/.style={draw=gridline,line width=.24pt},
-  free/.style={fill=successor},
-  schur/.style={fill=outside!28!cell,postaction={pattern={Lines[angle=45,distance=1.7mm,line width=.9pt]},pattern color=outside}},
-  motif/.style={fill=outside}
+  rule/.style={draw=gridline,line width=.5pt},
+  matrix grid/.style={draw=gridline,line width=.28pt},
+  penalty/.style={draw=outside,line cap=round,line width=.7pt},
+  vertex/.style={circle,minimum size=4.8mm,fill=selftermlight,draw=selftext,line width=.4pt,
+    font=\sffamily\bfseries\fontsize{9}{10}\selectfont},
+  arrow/.style={draw=linktext,line width=.75pt,shorten <=.36mm,shorten >=.36mm},
+  oneway/.style={-{Stealth[length=1.6mm,width=1.4mm]}},
+  bothways/.style={{Stealth[length=1.3mm,width=1.25mm]}-{Stealth[length=1.3mm,width=1.25mm]}}
 }
-\newcommand{\canvas}[2][208]{%
+\newcommand{\canvas}[2][210]{%
   \path[use as bounding box,fill=paper] (0,0) rectangle (#1,#2);}
 \newcommand{\basisformula}{$T=Q\trp A Q,\quad Q\trp Q=I$}
-\newcommand{\scales}{Square area $\propto\abs{\text{weight}}$\qquad Energy $=\sum\text{weight}^2$}
 \newcommand{\methodcredit}{SchurMO by Lanine, Akobian \& Cayco Gajic (2026)}
-\newcommand{\key}[4]{%
-  \path[#1] (#2-1.6,#3-1.6) rectangle ++(3.2,3.2);
-  \node[anchor=west] at (#2+3.3,#3) {#4};}
 \newcommand{\markweight}[4]{%
-  \path[fill=#4] (#1+.5-#3/2,#2+.5-#3/2) rectangle ++(#3,#3);}
+  \begin{scope}[shift={(#1+.5,#2+.5)},scale=#3]
+    \ifstrequal{#4}{outside}{%
+      \fill[outside] (-.5,-.5) rectangle (.5,.5);
+    }{%
+      % Both facets sit inside the measured square, including the outline.
+      \fill[ink] (-.5,-.5) rectangle (.5,.5);
+      \fill[#4light] \tilefacet;
+      \fill[#4,rotate=180] \tilefacet;
+    }%
+  \end{scope}}
 \newcommand{\matrixgrid}[3]{%
   \begin{scope}[shift={#1},x=#2mm,y=-#2mm]
-    \fill[cell] (0,0) rectangle (\modes,\modes);
     \draw[matrix grid,step=#2mm] (0,0) grid (\modes,\modes);
     #3
   \end{scope}}
 \newcommand{\matrixview}[4]{%
-  \node[heading] at (#1,40) {#2};
-  \matrixgrid{(#1-23.4,46)}{3.9}{#3}
-  \node at (#1,99.5) {\textbf{#4} of energy off chain};}
+  \node[heading] at (#1,33) {#2};
+  \matrixgrid{(#1-25.2,39)}{4.2}{#3}
+  \node[number] at (#1,98) {#4};
+  \node[detail] at (#1,105) {of energy off chain};}
 \newcommand{\maskcell}[3]{%
-  \path[#3,draw=paper,line width=.8pt] (#1,#2) rectangle ++(1,1);}
+  \ifstrequal{#3}{schur}{%
+    \draw[penalty] (#1+.32,#2+.68) -- (#1+.68,#2+.32);
+  }{\ifstrequal{#3}{motif}{%
+    \draw[penalty] (#1+.32,#2+.68) -- (#1+.68,#2+.32)
+      (#1+.32,#2+.32) -- (#1+.68,#2+.68);
+  }{\markweight{#1}{#2}{.85}{#3}}}}
 \newcommand{\maskgrid}[3]{%
   \begin{scope}[shift={#1},x=#2mm,y=-#2mm]
+    \draw[matrix grid,step=#2mm] (0,0) grid (6,6);
     #3
   \end{scope}}
-\newcommand{\maskview}[4]{%
-  \node[heading] at (#1,23) {#2};
-  \maskgrid{(#1-16.5,29)}{5.5}{#3}
-  \node[detail] at (#1,68.5) {#4};}
+\newcommand{\edge}[4]{\draw[arrow,#4] (v#1) to[bend left=#3] (v#2);}
+\newcommand{\network}[3]{%
+  \begin{scope}[shift={(#1,#2)}]
+    \foreach \k in {1,...,6}
+      \node[vertex] (v\k) at ({(\k-3.5)*9.2},0) {\k};
+    #3
+  \end{scope}}
+\newcommand{\maskview}[5]{%
+  \node[heading] at (#1,28.5) {#2};
+  \network{#1}{41}{#3}
+  \maskgrid{(#1-18,52)}{6}{#4}
+  \node[detail] at (#1,94) {#5};}

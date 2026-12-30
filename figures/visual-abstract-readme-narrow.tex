@@ -13,10 +13,9 @@
   \node[kicker] at (6,6) {SCHURMO};
   \node[detail,anchor=east] at (99,6) {Synthetic example with \modes{} real eigenvalues};
   \node[headline,align=left] at (6,18) {A dense matrix can hide\\a chain of modes};
-  \key{fill=selfterm}{7.6}{31}{Self}
-  \key{fill=successor}{31}{31}{One step forward}
-  \key{fill=outside}{78}{31}{Off chain}
-  \node[detail] at (52.5,38) {\scales};
+  \node[detail,anchor=west] at (6,31) {\textcolor{selftext}{\textbf{Self-interactions}} and
+    \textcolor{linktext}{\textbf{links to the next mode}} form the chain.};
+  \node[detail,anchor=west] at (6,38) {Square area $\propto\abs{\text{weight}}$\qquad Energy $=\sum\text{weight}^2$};
 
   \matrixrow{46}{Input $A$}{\InputMatrix}{\InputShare}
   \matrixrow{86.6}{Lower Schur {\small (default order)}}{\SchurMatrix}{\SchurShare}

@@ -3,10 +3,11 @@ BUILD := ../.tmp/build
 JULIA ?= julia
 PYTHON ?= uv run --no-project --python 3.12 --with manim==0.22.1 python
 STILLS := visual-abstract-readme motif-masks
-MASTER := $(BUILD)/media/videos/hidden_chain/1080p60/HiddenChain.mp4
+MEDIA = $(BUILD)/media/$(SCRIPT)
+MASTER = $(MEDIA)/videos/$(SCRIPT)/1080p60/$(SCENE).mp4
 
-.PHONY: all stills movie check logo
-all: stills movie
+.PHONY: all stills movie rotation check logo
+all: stills movie rotation
 
 # Keep the executable README example as the single source of the planted chain,
 # start sequence, solver configuration and fit.
@@ -29,16 +30,22 @@ stills: check
 	done
 	cp $(addprefix $(BUILD)/,$(addsuffix .pdf,$(STILLS))) .
 
-movie: check
+movie: SCRIPT = hidden_chain
+movie: SCENE = HiddenChain
+movie: OUTPUT = hidden-chain
+rotation: SCRIPT = rotation
+rotation: SCENE = RotateBasis
+rotation: OUTPUT = rotation
+movie rotation: check
 	# Encode both outputs from lossless frames so Manim's cuts add no extra keyframes.
-	$(PYTHON) -m manim -qh --media_dir $(BUILD)/media --disable_caching \
+	$(PYTHON) -m manim -qh --media_dir $(MEDIA) --disable_caching \
 		-v WARNING --progress_bar none --encoder-option crf=0 \
-		--encoder-option preset=veryfast hidden_chain.py HiddenChain
+		--encoder-option preset=veryfast $(SCRIPT).py $(SCENE)
 	ffmpeg -loglevel error -y -i $(MASTER) -an -c:v libx264 -pix_fmt yuv420p \
-		-preset slow -tune animation -crf 18 -g 480 -movflags +faststart hidden-chain.mp4
+		-preset slow -tune animation -crf 18 -g 480 -movflags +faststart $(OUTPUT).mp4
 	ffmpeg -loglevel error -y -i $(MASTER) -filter_complex \
 		"fps=10,scale=800:450:flags=lanczos,split[a][b];[a]palettegen=max_colors=96[p];\
-		[b][p]paletteuse=dither=none:diff_mode=rectangle" -loop 0 hidden-chain.gif
+		[b][p]paletteuse=dither=none:diff_mode=rectangle" -loop 0 $(OUTPUT).gif
 
 # The typeset SVG is self-contained. Only regenerating it needs Abductype.
 logo:

@@ -19,21 +19,43 @@ that skip modes.
 Its ordering can depend on the numerical libraries in use.
 
 The [penalty maps](motif-masks.pdf) show six-mode examples.
+Arrows connect distinct modes where a link can occur without penalty.
+The periwinkle diagonal marks self-interactions and teal marks those links.
+Slashes mark the Schur term and crosses mark the motif mask.
 For a real spectrum, the Schur term penalizes backward links.
 The chain and band masks penalize forward jumps longer than one and two
 steps, respectively.
 For a proposed split, the objective penalizes links between the two groups
 in both directions and leaves each diagonal block free.
 
+## Rotate two axes
+
+Watch the [26-second video](rotation.mp4) or the [looping GIF](rotation.gif).
+Both videos in this guide are silent with on-screen captions.
+
+Take the first two modes of the planted chain as a separate two-dimensional
+example.
+Its matrix has rows `(-0.2, 0)` and `(1, -0.4)`.
+Hide it with a clockwise rotation through 45 degrees.
+This gives a fixed matrix `A` with rows `(0.2, -0.6)` and `(0.4, -0.8)`.
+
+The columns `q1` and `q2` of the rotation matrix `Q` are perpendicular unit
+vectors.
+In their coordinates, `T = Q' * A * Q`.
+The entry `T[1, 2]` is the component of `A * q2` along `q1`.
+After a 45-degree clockwise turn, `A * q2 = -0.4 * q2`.
+The backward link vanishes while the forward link `T[2, 1]` equals one.
+This turn illustrates the change of basis used in the fit.
+The optimizer in the 12-mode example searches over many possible rotations.
+
 ## Watch the fit
 
-The [35-second video](hidden-chain.mp4) is silent with on-screen captions.
-The [looping GIF](hidden-chain.gif) shows the same sequence.
+Watch the [35-second video](hidden-chain.mp4) or the [looping GIF](hidden-chain.gif).
 
 | Time | What to look for |
 | --- | --- |
 | 0:00 | Column 1 is the source. Its first forward link is in row 2. |
-| 0:07 | Stripes and solid red mark the two penalties, weighted equally. |
+| 0:07 | Slashes and crosses mark the two penalties, weighted equally. |
 | 0:14 | The input stays fixed as the basis changes. The step counter speeds up as the fit converges. |
 | 0:27 | Three signed columns of `Q` show how each mode combines the original variables. |
 
@@ -59,16 +81,20 @@ Lato and Libertinus.
 uv supplies Python 3.12 and Manim.
 `make -C figures stills` builds two vector PDFs and 300 dpi PNGs
 in landscape and narrow layouts.
-`make -C figures movie` renders the 1080p60 video and 800-pixel GIF.
+`make -C figures rotation` renders the two-axis example.
+`make -C figures movie` renders the 12-mode fit.
+Each produces a 1080p60 video and an 800-pixel GIF.
 Intermediate files stay in `.tmp/build/`.
 
 The [Makefile](Makefile) extracts the setup and chain fit from the README.
 [The Julia exporter](export.jl) reruns the selected start with increasing
 iteration limits and checks that the last basis and matrix match the fit.
 `make -C figures check` independently checks the bases, similarity transforms,
-energy fractions, restart selection and masks with [a NumPy script](check_math.py).
-The [Manim scene](hidden_chain.py) and the [TikZ figures](style.tex)
-share [matrix scales, colors and labels](visuals.py).
+energy fractions, restart selection, masks and two-axis projections with
+[a NumPy script](check_math.py).
+The [rotation](rotation.py) and [chain](hidden_chain.py) scenes use Manim.
+They share [colors](palette.py) with the logo and [TikZ figures](style.tex).
+[The drawing code](visuals.py) sets matrix scales, labels and arrow directions.
 
 ## Wordmark
 

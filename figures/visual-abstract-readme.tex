@@ -4,24 +4,20 @@
 \input{style}
 \begin{document}
 \begin{tikzpicture}[x=1mm,y=-1mm]
-  \canvas{115}
+  \canvas{119}
   \node[kicker] at (9,7) {SCHURMO\quad /\quad RECURRENT NETWORKS};
-  \node[detail,anchor=east] at (199,7) {Synthetic example with \modes{} real eigenvalues};
-  \node[headline] at (9,17) {A dense matrix can hide a chain of modes};
-  \node[formula] at (199,17) {\basisformula};
-
-  \key{fill=selfterm}{11}{28}{Self ($j\to j$)}
-  \key{fill=successor}{43}{28}{One step forward ($j\to j+1$)}
-  \key{fill=outside}{102}{28}{Off chain}
-  \node[detail,anchor=east] at (199,28) {\scales};
-  \draw[rule] (9,33.5) -- (199,33.5);
-
+  \node[detail,anchor=east] at (201,7) {Synthetic example with \modes{} real eigenvalues};
+  \node[headline] at (9,16) {A dense matrix can hide a chain of modes};
+  \node[formula] at (201,16) {\basisformula};
+  \node[anchor=west] at (9,24) {A chain keeps \textcolor{selftext}{\textbf{self-interactions}} and
+    \textcolor{linktext}{\textbf{links to the next mode}}. Dark squares lie off the chain.};
+  \node[detail,anchor=east] at (201,24) {Square area $\propto\abs{\text{weight}}$};
   \matrixview{37}{Input $A$}{\InputMatrix}{\InputShare}
-  \matrixview{104}{Lower Schur (default order)}{\SchurMatrix}{\SchurShare}
-  \matrixview{171}{SchurMO chain fit}{\FitMatrix}{\FitShare}
-
-  \draw[rule] (9,105) -- (199,105);
-  \node[credit,anchor=west] at (9,110) {\methodcredit};
-  \node[credit,anchor=east] at (199,110) {SchurMOReplication.jl\quad /\quad $\lambda=\weight$\quad /\quad Best of \starts{} starts};
+  \matrixview{105}{Lower Schur {\small (default order)}}{\SchurMatrix}{\SchurShare}
+  \matrixview{173}{SchurMO chain fit}{\FitMatrix}{\FitShare}
+  \draw[rule] (9,110) -- (201,110);
+  \node[credit,anchor=west] at (9,114.7) {\methodcredit};
+  \node[credit] at (105,114.7) {Energy $=\sum\text{weight}^2$};
+  \node[credit,anchor=east] at (201,114.7) {$\lambda=\weight$\qquad Best of \starts{} starts};
 \end{tikzpicture}
 \end{document}
