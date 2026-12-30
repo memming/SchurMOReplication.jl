@@ -99,6 +99,13 @@ and `10_000` for the eigenvalue-complexity and L1-weight experiments. The defaul
     PyManopt's; `PyManoptAdaptiveLinesearch()` below is a port of it.
   - `retraction_method = QRRetraction()`, the PyManopt default.
   - `vector_transport_method = ProjectionTransport()`, shared by CG and the coefficient.
+  - `gradient_conversion = :pymanopt`: the ambient gradient `G` at `Q` becomes the
+    Riemannian gradient `skew(Q' G) = (Q' G - G' Q) / 2`, PyManopt 2.2.1's
+    `SpecialOrthogonalGroup` formula, in the driver. `:manifolds` passes `G` through
+    Manopt's `EmbeddedManifoldObjective`, whose Manifolds.jl projection forms
+    `skew(Q \\ G)` with an LU solve; equal for orthogonal `Q`, apart in floating point by
+    roundoff of size about `eps * norm(G)` (large relative to a small Riemannian gradient
+    near convergence), and the only conversion of this package before 2026-12-30.
   - `min_stepsize = 1e-10`: PyManopt's default, and the step-size threshold of the
     paper's Tables D1 and D2.
     It bounds the stepsize's reported last step: the multiplier of the search direction
@@ -123,8 +130,9 @@ This profile needs `min_stepsize > 0`; `min_stepsize = 0` is unsupported. A reje
 0/0 = NaN (PyManopt's evaluates to 0); a positive `min_stepsize` stops the run there, as
 PyManopt does with its default 1e-10, while with 0 the next search fails.
 
-The defaults above stay unchanged, so earlier results remain reproducible. Known
-differences from PyManopt 2.2.1 under this profile, kept on purpose:
+The defaults above, except `gradient_conversion` (changed 2026-12-30), are those of
+earlier versions of this package; `gradient_conversion = :manifolds` reproduces their
+results. Known differences from PyManopt 2.2.1 under this profile, kept on purpose:
 
   - Caps: iterations count line searches, so `max_iterations = N` allows N, while
     PyManopt's `ConjugateGradient` counts the start as iteration 1 and its cap N allows
@@ -163,9 +171,10 @@ struct SolverOptions{C, S, R, V}
     stepsize::S
     retraction_method::R
     vector_transport_method::V
+    gradient_conversion::Symbol
     function SolverOptions(max_iterations, gradient_tol, min_stepsize, max_time,
             orthogonality_tol, coefficient::C, stepsize::S, retraction_method::R,
-            vector_transport_method::V) where {C, S, R, V}
+            vector_transport_method::V, gradient_conversion) where {C, S, R, V}
         max_iterations >= 1 || throw(ArgumentError(
             "max_iterations must be at least 1, got $max_iterations"))
         gradient_tol >= 0 || throw(ArgumentError(
@@ -175,11 +184,19 @@ struct SolverOptions{C, S, R, V}
         max_time > 0 || throw(ArgumentError("max_time must be positive (seconds), got $max_time"))
         orthogonality_tol > 0 || throw(ArgumentError(
             "orthogonality_tol must be positive, got $orthogonality_tol"))
+        gradient_conversion in (:pymanopt, :manifolds) || throw(ArgumentError(
+            "gradient_conversion must be :pymanopt or :manifolds, got $(repr(gradient_conversion))"))
         return new{C, S, R, V}(max_iterations, gradient_tol, min_stepsize, max_time,
             orthogonality_tol, coefficient, stepsize, retraction_method,
-            vector_transport_method)
+            vector_transport_method, gradient_conversion)
     end
 end
+
+# The positional form before gradient_conversion existed (2026-12-30) gets its default.
+SolverOptions(max_iterations, gradient_tol, min_stepsize, max_time, orthogonality_tol, coefficient,
+    stepsize, retraction_method, vector_transport_method) =
+    SolverOptions(max_iterations, gradient_tol, min_stepsize, max_time, orthogonality_tol, coefficient,
+        stepsize, retraction_method, vector_transport_method, :pymanopt)
 
 function SolverOptions(; max_iterations = 10_000, gradient_tol = 1e-8, min_stepsize = 1e-10,
         max_time = Inf, orthogonality_tol = 1e-10,
@@ -187,9 +204,11 @@ function SolverOptions(; max_iterations = 10_000, gradient_tol = 1e-8, min_steps
         vector_transport_method = Manifolds.ProjectionTransport(),
         coefficient = Manopt.HestenesStiefelCoefficient(;
             vector_transport_method = vector_transport_method),
-        stepsize = Manopt.ArmijoLinesearch(; retraction_method = retraction_method))
+        stepsize = Manopt.ArmijoLinesearch(; retraction_method = retraction_method),
+        gradient_conversion = :pymanopt)
     return SolverOptions(max_iterations, gradient_tol, min_stepsize, max_time,
-        orthogonality_tol, coefficient, stepsize, retraction_method, vector_transport_method)
+        orthogonality_tol, coefficient, stepsize, retraction_method, vector_transport_method,
+        gradient_conversion)
 end
 
 # PyManopt 2.2.1 line searches and vector transport, ported from
@@ -203,7 +222,9 @@ end
 # PyManopt compares with its min_step_size. The memory lives in
 # the stepsize object: the factories build a new one for every solve and initialize_stepsize!
 # resets it when the solver starts, as PyManopt copies a fresh line searcher per `run`, so
-# nothing carries over between restarts, threads or epsilon stages.
+# nothing carries over between restarts, threads or epsilon stages. A constructed step size
+# (not a factory) keeps that memory and its trial buffer, so it must not be shared between
+# solves that run concurrently.
 
 """
     PyManoptAdaptiveLinesearch(; retraction_method)
@@ -237,24 +258,25 @@ mutable struct PyManoptAdaptiveLinesearchStepsize{R <: ManifoldsBase.AbstractRet
     retraction_method::R
     oldalpha::Float64        # PyManopt's _oldalpha; NaN (None) until the first search
     last_stepsize::Float64   # alpha * norm(d) of the last search; Inf before the first
+    trial::Matrix{Float64}   # owned trial point, sized at the first search
 end
 PyManoptAdaptiveLinesearchStepsize(M::ManifoldsBase.AbstractManifold;
     retraction_method = ManifoldsBase.QRRetraction()) =
-    PyManoptAdaptiveLinesearchStepsize(retraction_method, NaN, Inf)
+    PyManoptAdaptiveLinesearchStepsize(retraction_method, NaN, Inf, Matrix{Float64}(undef, 0, 0))
 
 mutable struct PyManoptBacktrackingLinesearchStepsize{R <: ManifoldsBase.AbstractRetractionMethod} <: Manopt.Linesearch
     retraction_method::R
     oldf0::Float64           # PyManopt's _oldf0; NaN (None) until the first search
     last_stepsize::Float64   # alpha * norm(d) of the last search; Inf before the first
+    trial::Matrix{Float64}   # owned trial point, sized at the first search
 end
 PyManoptBacktrackingLinesearchStepsize(M::ManifoldsBase.AbstractManifold;
     retraction_method = ManifoldsBase.QRRetraction()) =
-    PyManoptBacktrackingLinesearchStepsize(retraction_method, NaN, Inf)
+    PyManoptBacktrackingLinesearchStepsize(retraction_method, NaN, Inf, Matrix{Float64}(undef, 0, 0))
 
 function (ls::PyManoptAdaptiveLinesearchStepsize)(mp::Manopt.AbstractManoptProblem,
         s::Manopt.AbstractManoptSolverState, k::Int, d; gradient = nothing, kwargs...)
-    alpha, evaluations, _, norm_d = __pymanopt_search(mp, s, d, gradient, ls.retraction_method,
-            0.5, 0.5, 10) do f0, df0, norm_d
+    alpha, evaluations, _, norm_d = __pymanopt_search(mp, s, d, gradient, ls, 0.5, 0.5, 10) do f0, df0, norm_d
         isnan(ls.oldalpha) ? 1 / norm_d : ls.oldalpha
     end
     # PyManopt: keep pace after exactly one backtrack, otherwise speed up. With a zero
@@ -266,8 +288,7 @@ end
 
 function (ls::PyManoptBacktrackingLinesearchStepsize)(mp::Manopt.AbstractManoptProblem,
         s::Manopt.AbstractManoptSolverState, k::Int, d; gradient = nothing, kwargs...)
-    alpha, _, f0, norm_d = __pymanopt_search(mp, s, d, gradient, ls.retraction_method,
-            0.5, 1e-4, 25) do f0, df0, norm_d
+    alpha, _, f0, norm_d = __pymanopt_search(mp, s, d, gradient, ls, 0.5, 1e-4, 25) do f0, df0, norm_d
         isnan(ls.oldf0) ? 1 / norm_d : 2 * (f0 - ls.oldf0) / df0 * 2
     end
     ls.oldf0 = f0   # PyManopt sets _oldf0 at the end of every search, rejected ones included
@@ -295,15 +316,22 @@ end
 # PyManopt's does not) gives alpha = 0 without trials, so the reported step is 0 and the run
 # stops at that iterate (on its gradient test, or on min_stepsize) instead of evaluating the
 # cost at 1 / norm(d) = Inf.
-function __pymanopt_search(initial_alpha, mp, s, d, gradient, retraction_method, contraction,
+function __pymanopt_search(initial_alpha, mp, s, d, gradient, ls, contraction,
         sufficient_decrease, max_backtracks)
     M, p = Manopt.get_manifold(mp), Manopt.get_iterate(s)
+    # Float64 matrices use the owned trial buffer (assigned once: the closure below
+    # captures it); other points get allocated trials.
+    buffer = !(p isa Matrix{Float64}) ? nothing :
+        size(ls.trial) == size(p) ? ls.trial : (ls.trial = similar(p))
     X = gradient === nothing ? Manopt.get_gradient(mp, p) : gradient
     f0 = Manopt.get_cost(mp, p)
     df0 = ManifoldsBase.inner(M, p, X, d)
     norm_d = ManifoldsBase.norm(M, p, d)
     iszero(norm_d) && return 0.0, 0, f0, norm_d
-    trial(a) = Manopt.get_cost(mp, ManifoldsBase.retract_fused(M, p, d, a, retraction_method))
+    # Each trial point is written into the buffer (or a new array); the cost keeps no reference.
+    m = ls.retraction_method
+    trial(a) = Manopt.get_cost(mp, buffer === nothing ? ManifoldsBase.retract_fused(M, p, d, a, m) :
+        ManifoldsBase.retract_fused!(M, buffer, p, d, a, m))
     alpha = Float64(initial_alpha(f0, df0, norm_d))
     newf, evaluations = trial(alpha), 1
     while newf > f0 + sufficient_decrease * alpha * df0 && evaluations <= max_backtracks
@@ -325,6 +353,84 @@ its skew-symmetric factor `X` (Frobenius metric), as PyManopt 2.2.1's
 struct LieIdentityTransport <: ManifoldsBase.AbstractVectorTransportMethod end
 ManifoldsBase.vector_transport_to!(::Union{Manifolds.Rotations, Manifolds.OrthogonalMatrices}, Y, p, X, q,
     ::LieIdentityTransport) = copyto!(Y, X)
+
+# The QR retraction of Manifolds.jl on Rotations and OrthogonalMatrices, with owned buffers.
+# Manifolds' retract_qr_fused! forms A = p + p * (t * X), factors A = QR with LAPACK geqrt
+# (block size min(n, 36), as qr does), and returns Q * Diagonal(sign.(diag(R) .+ 0.5)); it
+# allocates about five n x n arrays per call and forms Q twice (copyto!, then mul!). This
+# makes the same BLAS and LAPACK calls on the same operands in the same order, so its
+# result is identical to the last bit, without those allocations or the first formation.
+# It also keeps its last inputs and result: Manopt's CG step retracts to the point that the
+# line search's accepted trial just computed (the same p, X and t), which PyManopt does not
+# repeat; that call copies the stored result. Inputs match under isequal (signed zeros
+# differ; NaN matches NaN whatever its payload, and a NaN input fails the solve anyway, as
+# NonfiniteObjective). Only Float64 matrices of the instance's size and a
+# Float64 t take this path; anything else goes to Manifolds' QRRetraction unchanged. The
+# results are identical for the same sequence of iterations; under a time cap the faster
+# code can complete more iterations. One instance serves one restart (__run_restart
+# creates it); it is not safe to share across concurrent solves.
+mutable struct BufferedQRRetraction <: ManifoldsBase.AbstractRetractionMethod
+    tX::Matrix{Float64}     # t * X
+    A::Matrix{Float64}      # p + p * (t * X), then the geqrt factors
+    T::Matrix{Float64}      # geqrt block reflector factor
+    p::Matrix{Float64}      # inputs and result of the last completed call
+    X::Matrix{Float64}
+    q::Matrix{Float64}
+    t::Float64
+    valid::Bool             # p, X, t and q describe a completed call
+    reused::Int             # calls answered from the stored result
+end
+function BufferedQRRetraction(n::Integer)
+    z() = zeros(n, n)
+    return BufferedQRRetraction(z(), z(), zeros(min(n, 36), n), z(), z(), z(), NaN, false, 0)
+end
+
+const __QRGroup = Union{Manifolds.Rotations, Manifolds.OrthogonalMatrices}
+ManifoldsBase.retract_fused!(M::__QRGroup, q, p, X, t::Number, ::BufferedQRRetraction) =
+    ManifoldsBase.retract_fused!(M, q, p, X, t, ManifoldsBase.QRRetraction())
+ManifoldsBase.retract!(M::__QRGroup, q, p, X, r::BufferedQRRetraction) =
+    ManifoldsBase.retract_fused!(M, q, p, X, one(eltype(X)), r)
+
+function ManifoldsBase.retract_fused!(M::__QRGroup, q::Matrix{Float64}, p::Matrix{Float64},
+        X::Matrix{Float64}, t::Float64, r::BufferedQRRetraction)
+    size(p) == size(X) == size(q) == size(r.p) ||
+        return ManifoldsBase.retract_fused!(M, q, p, X, t, ManifoldsBase.QRRetraction())
+    if r.valid && isequal(t, r.t) && isequal(p, r.p) && isequal(X, r.X)
+        r.reused += 1
+        return copyto!(q, r.q)
+    end
+    r.valid = false          # until this call completes
+    copyto!(r.p, p)          # before q is written: q may alias p
+    copyto!(r.X, X)
+    r.t = t
+    r.tX .= t .* X
+    mul!(r.A, p, r.tX)
+    r.A .= p .+ r.A
+    LinearAlgebra.LAPACK.geqrt!(r.A, r.T)
+    fill!(q, 0)
+    for i in axes(q, 1)
+        q[i, i] = sign(r.A[i, i] + 0.5)
+    end
+    LinearAlgebra.LAPACK.gemqrt!('L', 'N', r.A, r.T, q)
+    copyto!(r.q, q)
+    r.valid = true
+    return q
+end
+
+# The step size of `options` with the restart's buffered retraction `r` wherever it would
+# retract with a plain QR retraction: a factory of Manopt's Armijo search whose retraction
+# keyword is a QRRetraction, or of a PyManopt line search with that keyword or without it
+# (QR is its default). Anything else, other factories included, is returned unchanged.
+function __with_retraction(f::Manopt.ManifoldDefaultsFactory{S}, r) where {S}
+    k = NamedTuple(f.kwargs)
+    pymanopt = S <: Union{PyManoptAdaptiveLinesearchStepsize, PyManoptBacktrackingLinesearchStepsize}
+    (pymanopt || S <: Manopt.ArmijoLinesearchStepsize) || return f
+    plain_qr = haskey(k, :retraction_method) ? k.retraction_method isa ManifoldsBase.QRRetraction : pymanopt
+    (plain_qr && f.M === nothing) || return f
+    return Manopt.ManifoldDefaultsFactory(S, f.args...; requires_manifold = f.constructor_requires_manifold,
+        requires_point = f.constructor_requires_point, merge(k, (; retraction_method = r))...)
+end
+__with_retraction(stepsize, r) = stepsize
 
 """
     RestartRecord
@@ -541,6 +647,24 @@ function __embedded_objective(objective, start)
     return __embedded_objective(objective, __workspace(objective, start), start)
 end
 
+# The Riemannian objective with PyManopt 2.2.1's conversion (SpecialOrthogonalGroup's
+# euclidean_to_riemannian_gradient, multiskew(point' G)): the gradient callback writes
+# skew(Q' G), the skew factor that Rotations and OrthogonalMatrices store as the tangent
+# vector Q * X, so Manopt receives it without a further conversion.
+function __skew_objective(objective, workspace, start)
+    return Manopt.ManifoldGradientObjective(ObjectiveCost(objective, workspace),
+        SkewObjectiveGradient(objective, workspace, similar(start), similar(start));
+        evaluation = Manopt.InplaceEvaluation())
+end
+
+# The Riemannian gradient (its skew factor) of the ambient gradient G at Q under
+# `conversion`; allocating, for the zero-gradient start check and the endpoint record.
+function __riemannian_gradient(conversion, manifold, Q, G)
+    conversion === :manifolds && return Manifolds.project(manifold, Q, G)
+    S = Q' * G
+    return (S .- S') ./ 2
+end
+
 # Callable structs for Manopt (no closures). Manopt calls them on the embedding.
 struct ObjectiveCost{O, W}
     objective::O
@@ -561,6 +685,21 @@ end
 function (g::ObjectiveGradient)(embedding, X, q)
     __egrad!(X, g.workspace, g.objective, q)
     all(isfinite, X) || throw(NonfiniteObjective(:nonfinite_gradient, copy(q)))
+    return X
+end
+
+struct SkewObjectiveGradient{O, W, TM}
+    objective::O
+    workspace::W
+    G::TM    # ambient gradient
+    S::TM    # Q' * G
+end
+
+function (g::SkewObjectiveGradient)(M, X, q)
+    __egrad!(g.G, g.workspace, g.objective, q)
+    all(isfinite, g.G) || throw(NonfiniteObjective(:nonfinite_gradient, copy(q)))
+    mul!(g.S, q', g.G)
+    X .= (g.S .- g.S') ./ 2
     return X
 end
 
@@ -598,23 +737,35 @@ function __run_restart(objective, manifold, index, start, options)
     initial_failure = __initial_failure(objective, start)
     if initial_failure !== nothing
         return __restart_record(objective, manifold, index, start, copy(start),
-            [initial_failure], 0, 0, 0, 0.0, options.orthogonality_tol)
+            [initial_failure], 0, 0, 0, 0.0, options)
     end
     # Manopt tests the gradient only after a step, and even a zero step moves the basis by
     # roundoff, off an exactly zero gradient. Positive tolerances keep Manopt's behavior.
-    if iszero(options.gradient_tol) && iszero(Manifolds.project(manifold, start, __egrad(objective, start)))
+    if iszero(options.gradient_tol) && iszero(__riemannian_gradient(options.gradient_conversion,
+            manifold, start, __egrad(objective, start)))
         return __restart_record(objective, manifold, index, start, copy(start),
-            [:gradient_tol], 0, 0, 0, 0.0, options.orthogonality_tol)
+            [:gradient_tol], 0, 0, 0, 0.0, options)
     end
     workspace = __workspace(objective, start)
-    embedded = __embedded_objective(objective, workspace, start)
+    manopt_objective = options.gradient_conversion === :pymanopt ?
+        __skew_objective(objective, workspace, start) :
+        __embedded_objective(objective, workspace, start)
     iterate = copy(start)
+    # The QR retraction with owned buffers, shared by the solver and its line search
+    # (identical results, fewer allocations, no repeated retraction; see
+    # BufferedQRRetraction). Other retractions are used as given.
+    retraction, stepsize = options.retraction_method, options.stepsize
+    if retraction isa ManifoldsBase.QRRetraction && start isa Matrix{Float64} &&
+       manifold isa Union{Manifolds.Rotations, Manifolds.OrthogonalMatrices}
+        retraction = BufferedQRRetraction(size(start, 1))
+        stepsize = __with_retraction(stepsize, retraction)
+    end
     started = time_ns()
     state = try
-        Manopt.conjugate_gradient_descent!(manifold, embedded, iterate;
+        Manopt.conjugate_gradient_descent!(manifold, manopt_objective, iterate;
             coefficient = options.coefficient,
-            stepsize = options.stepsize,
-            retraction_method = options.retraction_method,
+            stepsize = stepsize,
+            retraction_method = retraction,
             vector_transport_method = options.vector_transport_method,
             stopping_criterion = __stopping_criterion(options),
             return_state = true)
@@ -622,8 +773,7 @@ function __run_restart(objective, manifold, index, start, options)
         failure isa NonfiniteObjective || rethrow()
         return __restart_record(objective, manifold, index, start, failure.basis,
             [failure.kind], nothing, workspace.cost_evaluations[],
-            workspace.gradient_evaluations[], (time_ns() - started) / 1e9,
-            options.orthogonality_tol)
+            workspace.gradient_evaluations[], (time_ns() - started) / 1e9, options)
     end
     elapsed = (time_ns() - started) / 1e9
     solver_state = Manopt.get_state(state)
@@ -632,13 +782,14 @@ function __run_restart(objective, manifold, index, start, options)
     stop = Symbol[__stop_symbol(c) for c in criteria]
     return __restart_record(objective, manifold, index, start, Q, stop,
         Manopt.get_count(solver_state, :Iterations), workspace.cost_evaluations[],
-        workspace.gradient_evaluations[], elapsed, options.orthogonality_tol)
+        workspace.gradient_evaluations[], elapsed, options)
 end
 
 # Endpoint diagnostics recomputed from Q with allocating kernels, independent of
 # the solver's workspace state.
 function __restart_record(objective, manifold, index, start, Q, stop, iterations,
-        cost_evaluations, gradient_evaluations, elapsed, orthogonality_tol)
+        cost_evaluations, gradient_evaluations, elapsed, options)
+    orthogonality_tol = options.orthogonality_tol
     T = Q' * (objective.A * Q)
     losses = __endpoint_losses(objective, T, Q)
     nan = convert(eltype(Q), NaN)
@@ -655,7 +806,7 @@ function __restart_record(objective, manifold, index, start, Q, stop, iterations
     if geometry_ok
         egrad = __egrad(objective, Q)
         if all(isfinite, egrad)
-            gradient_norm = norm(Manifolds.project(manifold, Q, egrad))
+            gradient_norm = norm(__riemannian_gradient(options.gradient_conversion, manifold, Q, egrad))
         end
     end
     failed = any(in(NUMERICAL_FAILURE_STOPS), stop)

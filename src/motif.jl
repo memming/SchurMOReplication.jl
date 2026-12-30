@@ -190,22 +190,28 @@ end
 
 Per-restart buffers for the allocation-free loss and gradient kernels, plus
 evaluation counters. Owned by exactly one restart; never shared across restarts.
-Every kernel call recomputes from its input basis, so results never depend on a
-previous call. Despite the name, it serves every objective of `T = Q' * A * Q`: the
-motif, EPG and entrywise-L1 kernels (through `__similarity!` and `__pullback!`).
+`__similarity!` reuses the forward products of its previous call when called again
+with an `A` and basis equal entry for entry (see `__similarity!`), which returns the same
+bits as recomputing, so results never depend on a previous call. Despite the name, it
+serves every objective of `T = Q' * A * Q`: the motif, EPG and entrywise-L1 kernels
+(through `__similarity!` and `__pullback!`).
 """
 struct MotifWorkspace{TM <: AbstractMatrix}
     AQ::TM
     T::TM
     GT::TM
     QGT::TM
+    Q::TM                          # basis and matrix of the stored forward products
+    A::TM
+    stored::Base.RefValue{Bool}    # AQ and T hold the products of Q and A
     cost_evaluations::Base.RefValue{Int}
     gradient_evaluations::Base.RefValue{Int}
 end
 
 function MotifWorkspace(Q::AbstractMatrix)
     return MotifWorkspace(fill!(similar(Q), 0), fill!(similar(Q), 0), fill!(similar(Q), 0),
-        fill!(similar(Q), 0), Ref(0), Ref(0))
+        fill!(similar(Q), 0), fill!(similar(Q), 0), fill!(similar(Q), 0), Ref(false), Ref(0),
+        Ref(0))
 end
 
 # The two private products shared by the in-place motif, EPG and entrywise-L1
@@ -213,10 +219,23 @@ end
 # order as the kernels previously wrote inline, so no formula or floating-point result
 # changes. Evaluation counters stay in the calling kernels. Not a public framework.
 
-# Forward products: AQ = A * Q, then T = Q' * AQ.
-function __similarity!(workspace::MotifWorkspace, A, Q)
+# Forward products: AQ = A * Q, then T = Q' * AQ. A call whose A and Q have the workspace's
+# array type and match the previous call's under isequal, entry by entry (signed zeros
+# differ; NaN matches NaN, whatever its payload), keeps the stored products: the gradient
+# at an accepted line-search point repeats the products of the last trial cost. Arrays of
+# another type (a sparse copy, say) can multiply to different bits, so they are recomputed
+# and not stored. The comparison costs O(n^2) against the products' O(n^3). Kernels only
+# read AQ and T; code that writes them directly must set workspace.stored[] = false.
+function __similarity!(workspace::MotifWorkspace{TM}, A, Q) where {TM}
+    storable = A isa TM && Q isa TM
+    storable && workspace.stored[] && isequal(workspace.Q, Q) && isequal(workspace.A, A) && return workspace
+    workspace.stored[] = false
     mul!(workspace.AQ, A, Q)
     mul!(workspace.T, Q', workspace.AQ)
+    storable || return workspace
+    copyto!(workspace.Q, Q)
+    copyto!(workspace.A, A)
+    workspace.stored[] = true
     return workspace
 end
 

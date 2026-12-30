@@ -21,5 +21,5 @@ using .Goldman2009
     @test last(chain_modes(Float16(4096), 4096)) == Float16(0.006233)
     @test chain_modes(0.0, 3) == [1, 0, 0]
     @test chain_modes(1.0, 0) == Float64[] && all(isnan, chain_modes(NaN, 3))
-    @test chain_modes(2, 3) ≈ exp(-2) .* [1, 2, 2]      # integer times are promoted
+    @test isapprox(chain_modes(2, 3), exp(-2) .* [1, 2, 2])      # integer times are promoted
 end

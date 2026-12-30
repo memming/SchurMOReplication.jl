@@ -11,7 +11,9 @@ using SchurMOReplication
 using TOML
 using LinearAlgebra: I
 import Manifolds
+import ManifoldsBase
 import Manopt
+using Random: Xoshiro
 
 @testset "PyManopt 2.2.1 CG trajectory and endpoints from the same starts" begin
     fixture = TOML.parsefile(joinpath(@__DIR__, "fixtures", "pymanopt_cg_n10.toml"))
@@ -44,4 +46,44 @@ import Manopt
     stationary = only(fit_motif([1.0 0.0; 0.0 2.0], [0.0 1.0; 1.0 0.0]; lambda = 0.0,
         starts = [Matrix(1.0I, 2, 2)], solver).restarts)
     @test stationary.valid && stationary.Q == Matrix(1.0I, 2, 2) && stationary.losses.total == 0
+end
+
+@testset "buffered QR retraction and stored products are exact" begin
+    # The speed path must return the same bits as Manifolds' QR retraction and as
+    # recomputed forward products, including when the output overwrites the input.
+    rng = Xoshiro(20261230)
+    for (Mf, n) in ((Manifolds.Rotations, 7), (Manifolds.OrthogonalMatrices, 40))
+        M = Mf(n)
+        p = Matrix(rand(rng, M)); X = Manifolds.project(M, p, randn(rng, n, n)); t = 0.37
+        expected = ManifoldsBase.retract_fused(M, p, X, t, Manifolds.QRRetraction())
+        r = SchurMOReplication.BufferedQRRetraction(n)
+        q = similar(p)
+        @test isequal(ManifoldsBase.retract_fused!(M, q, p, X, t, r), expected)
+        @test isequal(ManifoldsBase.retract_fused!(M, q, p, X, t, r), expected) && r.reused == 1
+        aliased = copy(p)   # the CG step writes the new point over its iterate
+        @test isequal(ManifoldsBase.retract_fused!(M, aliased, aliased, X, t,
+            SchurMOReplication.BufferedQRRetraction(n)), expected)
+        A = randn(rng, n, n); ws = SchurMOReplication.MotifWorkspace(p)
+        SchurMOReplication.__similarity!(ws, A, p); SchurMOReplication.__similarity!(ws, A, copy(p))
+        @test isequal(ws.T, p' * (A * p)) && isequal(ws.AQ, A * p)
+        A[1, 1] += 1   # same array, new contents: recomputed
+        SchurMOReplication.__similarity!(ws, A, p)
+        @test isequal(ws.T, p' * (A * p))
+    end
+end
+
+@testset "gradient conversions: PyManopt's skew(Q'G) and Manifolds' projection" begin
+    # Equal for orthogonal Q up to roundoff; both drive the same short fit to the same basis
+    # up to roundoff.
+    rng = Xoshiro(20261230)
+    n = 12
+    Q = Matrix(rand(rng, Manifolds.Rotations(n))); G = randn(rng, n, n)
+    conv(c) = SchurMOReplication.__riemannian_gradient(c, Manifolds.Rotations(n), Q, G)
+    @test isapprox(conv(:pymanopt), conv(:manifolds); rtol = 1e-13)
+    A = randn(rng, n, n); start = [Matrix(rand(rng, Manifolds.Rotations(n)))]
+    fit(c) = only(fit_motif(A, chain_mask(n); lambda = 0.5, starts = start,
+        solver = SolverOptions(max_iterations = 20, gradient_conversion = c)).restarts)
+    a, b = fit(:pymanopt), fit(:manifolds)
+    @test a.iterations == b.iterations && isapprox(a.Q, b.Q; rtol = 1e-10)
+    @test_throws ArgumentError SolverOptions(gradient_conversion = :exact)
 end
