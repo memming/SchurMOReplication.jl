@@ -75,7 +75,8 @@ share [matrix scales, colors and labels](visuals.py).
 The five tiles in the [logo](logo.svg) depict three self-interactions and
 the two forward links between them.
 [The lettering script](logo.py) uses Abductype 1.0.3 by Memming Park.
-The SVG contains paths and needs no installed font.
+The SVG has a transparent background and needs no installed font.
+Use the same file on light and dark backgrounds.
 Only rebuilding the logo requires a separate Abductype checkout.
 
 ```sh
