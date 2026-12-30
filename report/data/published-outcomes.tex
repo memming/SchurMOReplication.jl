@@ -1,0 +1,77 @@
+%
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{@{}rrrrrrrrr@{}}
+\toprule
+ & & & \multicolumn{3}{c}{Higher score} & \multicolumn{2}{c}{Difference (points)} & SchurMO \\
+\cmidrule(lr){4-6}\cmidrule(lr){7-8}
+$n$ & $1/\sqrt{\mathrm{SNR}}$ & $N$ & SchurMO & Tie & Greedy & Median & Range & above naive \\
+\midrule
+10 & 0 & 50 & 1 & 33 & 16 & 0.00 & [\textminus{}3.17, +0.15] & 50 \\
+10 & 0.1 & 50 & 50 & 0 & 0 & +12.92 & [+4.16, +26.56] & 50 \\
+10 & 0.32 & 50 & 50 & 0 & 0 & +17.40 & [+8.32, +31.22] & 50 \\
+25 & 0 & 50 & 13 & 0 & 37 & \textminus{}1.37 & [\textminus{}3.99, +1.95] & 50 \\
+25 & 0.1 & 50 & 50 & 0 & 0 & +22.67 & [+16.44, +28.09] & 50 \\
+25 & 0.32 & 50 & 50 & 0 & 0 & +24.43 & [+18.29, +32.74] & 50 \\
+50 & 0 & 50 & 50 & 0 & 0 & +4.29 & [+2.22, +8.99] & 50 \\
+50 & 0.1 & 50 & 50 & 0 & 0 & +26.90 & [+22.96, +31.29] & 50 \\
+50 & 0.32 & 50 & 50 & 0 & 0 & +27.97 & [+23.09, +31.48] & 50 \\
+75 & 0 & 10 & 10 & 0 & 0 & +9.74 & [+8.03, +11.98] & 10 \\
+75 & 0.1 & 10 & 10 & 0 & 0 & +27.34 & [+25.11, +30.34] & 10 \\
+75 & 0.32 & 10 & 10 & 0 & 0 & +29.07 & [+26.08, +31.52] & 10 \\
+100 & 0 & 10 & 10 & 0 & 0 & +13.86 & [+11.62, +15.09] & 10 \\
+100 & 0.1 & 10 & 10 & 0 & 0 & +29.46 & [+27.42, +30.91] & 10 \\
+100 & 0.32 & 10 & 10 & 0 & 0 & +31.07 & [+28.30, +32.52] & 10 \\
+125 & 0 & 10 & 10 & 0 & 0 & +16.49 & [+15.08, +17.81] & 10 \\
+125 & 0.1 & 10 & 10 & 0 & 0 & +30.34 & [+27.79, +32.48] & 10 \\
+125 & 0.32 & 10 & 10 & 0 & 0 & +31.24 & [+30.37, +33.13] & 10 \\
+\bottomrule
+\end{tabular}
+\caption{SchurMO against greedy Schur reordering on the same real chains, published protocol (blocks C1 and G: SchurMO with $\lambda=0.5$ and our port of the PyManopt 2.2.1 line search, best of the published restarts by combined loss; greedy with swaps between any two blocks, best of 10 orders by motif cost). Scores are signal scores on the noise-free matrix (as in the comparison); differences are SchurMO minus greedy, in percentage points. Scores within $8n^2\varepsilon$ of each other count as ties. Greedy ran on the first 10 matrices at $n\geq75$. Last column: matrices on which SchurMO scores above naive Schur. Per-matrix scores: \nolinkurl{data/published-chain-pairs.csv}.}
+\label{tab:chain-pairs}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+ & & & \multicolumn{4}{c}{Width returned} & Planted width \\
+\cmidrule(lr){4-7}
+Success test & $n$ & Searches & None & Narrower & Planted & Wider & unreturnable \\
+\midrule
+true support & 10 & 50 & 13 & 19 & 18 & 0 & 0 \\
+ & 25 & 75 & 34 & 25 & 16 & 0 & 25 \\
+ & 50 & 75 & 56 & 15 & 4 & 0 & 0 \\
+ & 75 & 75 & 73 & 0 & 2 & 0 & 0 \\
+ & 100 & 75 & 75 & 0 & 0 & 0 & 0 \\
+ & all & 350 & 251 & 59 & 40 & 0 & 25 \\
+\addlinespace
+candidate band & 10 & 50 & 0 & 19 & 18 & 13 & 0 \\
+ & 25 & 75 & 0 & 25 & 16 & 34 & 25 \\
+ & 50 & 75 & 5 & 25 & 4 & 41 & 0 \\
+ & 75 & 75 & 1 & 25 & 2 & 47 & 0 \\
+ & 100 & 75 & 8 & 17 & 7 & 43 & 0 \\
+ & all & 350 & 14 & 111 & 47 & 178 & 25 \\
+\bottomrule
+\end{tabular}
+\caption{BandSearch outcomes relative to the planted width (block B3: noise-free bands of widths 2, 4 and 10, width 10 from $n=25$; 25 searches per size and width; threshold 0.995, published restart rule). True support: the motif score on the generating band reaches the threshold, which needs the generating pattern; candidate band: Algorithm 1's loss test on the tested band itself. A narrower band can still represent the matrix. At $n=25$ the doubling schedule cannot return width 10 (Section~\ref{sec:searches}).}
+\label{tab:band-outcomes}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{@{}rlrr@{}}
+\toprule
+$n$ & Stopping rule & PyManopt 2.2.1 & Armijo \\
+\midrule
+75 & Algorithm 3: normalized loss below 0.04 & 49 of 50 (3) & 41 of 50 (3) \\
+75 & ours, main-text condition: raw fraction at most 0.04 & 0 of 50 (11) & 0 of 50 (11) \\
+75 & known K = 3 (no tolerance) & 49 of 50 (3) & 41 of 50 (3) \\
+100 & Algorithm 3: normalized loss below 0.04 & 48 of 50 (3) & 29 of 50 (3) \\
+100 & ours, main-text condition: raw fraction at most 0.04 & 0 of 50 (15) & 0 of 50 (15) \\
+100 & known K = 3 (no tolerance) & 48 of 50 (3) & 29 of 50 (3) \\
+\bottomrule
+\end{tabular}
+\caption{Blockify block-size accuracy (G20: correct number of blocks and equal multisets of sizes) at $K=3$, $1/\sqrt{\mathrm{SNR}}=0.1$ (block M3, 50 matrices per size), with the median number of blocks returned in parentheses, under our reconstruction of the published optimizer and with the earlier Armijo line search on the same matrices. The two tolerance rules prune the same full trees, whose cuts \texttt{BestSplit} chose by the normalized loss \eqref{eq:split-normalized}. The second rule is our test that accepts a split exactly when the raw off-block fraction of the chosen cut is at most the tolerance: the published main text's necessary condition, stated there for the noise-free matrix, applied to the observed one.}
+\label{tab:blockify-sizes}
+\end{table}

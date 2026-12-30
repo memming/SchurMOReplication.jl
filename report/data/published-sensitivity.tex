@@ -1,0 +1,74 @@
+%
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{@{}rrllll@{}}
+\toprule
+$K$ & $n$ & G3 & Equal & Min.\ 2 & Min.\ 1 \\
+\midrule
+3 & 10 & 0.592 (0.007) & 0.596 (0.008) & 0.586 (0.007) & 0.618 (0.008) \\
+3 & 25 & 0.472 (0.004) & 0.447 (0.003) & 0.516 (0.005) & 0.549 (0.006) \\
+3 & 50 & 0.463 (0.004) & 0.395 (0.002) & 0.518 (0.005) & 0.525 (0.006) \\
+3 & 125 & 0.487 (0.005) & 0.357 (0.001) & 0.498 (0.005) & 0.528 (0.007) \\
+\midrule
+2 & 25 & 0.610 (0.004) & 0.552 (0.003) & 0.665 (0.006) & 0.697 (0.007) \\
+2 & 50 & 0.639 (0.005) & 0.530 (0.002) & 0.662 (0.006) & 0.696 (0.007) \\
+2 & 125 & 0.642 (0.006) & 0.510 (0.001) & 0.682 (0.008) & 0.670 (0.007) \\
+\bottomrule
+\end{tabular}
+\caption{Naive Schur motif score on fresh noise-free modular matrices ($K$ lower-triangular blocks, $N(0,1)$ entries, Gaussian-QR basis) under four block-size rules: G3, the runner's rule (a uniformly random composition with minimum size $\min(5, \lfloor n/K \rfloor)$); equal sizes; uniformly random compositions with minimum size 2 and 1. Mean (SEM) over 400 matrices per condition; the four rules share each matrix's basis; base seed 20261226. A reported sensitivity; it does not change the primary comparison. Medians and intervals: \nolinkurl{data/naive_sizes_conditions.csv}.}
+\label{tab:sensitivity-naive-sizes}
+\end{table}
+\begin{table}[htbp]
+\centering\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llrrrrrrrr@{}}
+\toprule
+& & & & \multicolumn{2}{c}{$1/\mathrm{SNR} = 0.0$} & \multicolumn{2}{c}{$1/\mathrm{SNR} = 0.01$} & \multicolumn{2}{c}{$1/\mathrm{SNR} = 0.1$} \\
+\cmidrule(lr){5-6}\cmidrule(lr){7-8}\cmidrule(lr){9-10}
+Group & Param. & $n$ & $N$ & Greedy & Refined & Greedy & Refined & Greedy & Refined \\
+\midrule
+chain-small & ratio 0.0 & 10 & 50 & 1.000 & 1.000 & 0.849 & 0.864 & 0.758 & 0.776 \\
+chain-small & ratio 0.0 & 25 & 50 & 0.983 & 0.983 & 0.740 & 0.758 & 0.675 & 0.694 \\
+chain-small & ratio 0.0 & 50 & 50 & 0.916 & 0.920 & 0.688 & 0.710 & 0.627 & 0.647 \\
+chain-large & ratio 0.0 & 75 & 10 & 0.861 & 0.865 & 0.680 & 0.700 & 0.616 & 0.635 \\
+chain-large & ratio 0.0 & 100 & 10 & 0.822 & 0.830 & 0.659 & 0.678 & 0.598 & 0.616 \\
+chain-large & ratio 0.0 & 125 & 10 & 0.789 & 0.797 & 0.650 & 0.670 & 0.592 & 0.610 \\
+chain-small & ratio 0.25 & 10 & 50 & 0.999 & 0.999 & 0.848 & 0.857 & 0.743 & 0.758 \\
+chain-small & ratio 0.25 & 25 & 50 & 0.954 & 0.956 & 0.712 & 0.730 & 0.646 & 0.664 \\
+chain-small & ratio 0.25 & 50 & 50 & 0.860 & 0.868 & 0.661 & 0.684 & 0.599 & 0.623 \\
+chain-large & ratio 0.25 & 75 & 10 & 0.799 & 0.810 & 0.635 & 0.656 & 0.575 & 0.597 \\
+chain-large & ratio 0.25 & 100 & 10 & 0.770 & 0.785 & 0.619 & 0.649 & 0.567 & 0.590 \\
+chain-large & ratio 0.25 & 125 & 10 & 0.745 & 0.759 & 0.625 & 0.649 & 0.561 & 0.582 \\
+band-small & beta 2 & 10 & 50 & 0.999 & 0.999 & 0.890 & 0.907 & 0.800 & 0.821 \\
+band-small & beta 2 & 25 & 50 & 0.988 & 0.988 & 0.762 & 0.783 & 0.689 & 0.705 \\
+band-small & beta 2 & 50 & 50 & 0.928 & 0.933 & 0.705 & 0.726 & 0.644 & 0.661 \\
+band-large & beta 2 & 75 & 10 & 0.879 & 0.885 & 0.690 & 0.707 & 0.627 & 0.645 \\
+band-large & beta 2 & 100 & 10 & 0.844 & 0.858 & 0.675 & 0.694 & 0.616 & 0.633 \\
+band-large & beta 2 & 125 & 10 & 0.820 & 0.832 & 0.669 & 0.688 & 0.612 & 0.628 \\
+band-small & beta 4 & 10 & 50 & 0.999 & 0.999 & 0.919 & 0.956 & 0.864 & 0.900 \\
+band-small & beta 4 & 25 & 50 & 0.990 & 0.990 & 0.839 & 0.854 & 0.762 & 0.781 \\
+band-small & beta 4 & 50 & 50 & 0.955 & 0.961 & 0.743 & 0.765 & 0.683 & 0.700 \\
+band-large & beta 4 & 75 & 10 & 0.919 & 0.926 & 0.720 & 0.739 & 0.660 & 0.674 \\
+band-large & beta 4 & 100 & 10 & 0.884 & 0.896 & 0.702 & 0.720 & 0.650 & 0.662 \\
+band-large & beta 4 & 125 & 10 & 0.865 & 0.877 & 0.694 & 0.709 & 0.647 & 0.658 \\
+band-small & beta 10 & 25 & 50 & 0.996 & 0.997 & 0.907 & 0.948 & 0.848 & 0.899 \\
+band-small & beta 10 & 50 & 50 & 0.978 & 0.986 & 0.842 & 0.883 & 0.796 & 0.828 \\
+band-large & beta 10 & 75 & 10 & 0.961 & 0.975 & 0.812 & 0.834 & 0.762 & 0.784 \\
+band-large & beta 10 & 100 & 10 & 0.955 & 0.963 & 0.783 & 0.807 & 0.732 & 0.757 \\
+band-large & beta 10 & 125 & 10 & 0.938 & 0.950 & 0.767 & 0.787 & 0.713 & 0.734 \\
+modular-small & K 2 & 10 & 50 & 1.000 & 1.000 & 0.802 & 0.826 & 0.744 & 0.774 \\
+modular-small & K 2 & 25 & 50 & 0.990 & 0.990 & 0.700 & 0.724 & 0.672 & 0.701 \\
+modular-small & K 2 & 50 & 50 & 0.952 & 0.952 & 0.652 & 0.676 & 0.638 & 0.664 \\
+modular-large & K 2 & 75 & 10 & 0.803 & 0.804 & 0.626 & 0.648 & 0.616 & 0.639 \\
+modular-large & K 2 & 100 & 10 & 0.776 & 0.778 & 0.692 & 0.707 & 0.666 & 0.686 \\
+modular-large & K 2 & 125 & 10 & 0.797 & 0.800 & 0.722 & 0.737 & 0.697 & 0.716 \\
+modular-small & K 3 & 10 & 50 & 1.000 & 1.000 & 0.820 & 0.833 & 0.725 & 0.751 \\
+modular-small & K 3 & 25 & 50 & 0.972 & 0.972 & 0.629 & 0.645 & 0.594 & 0.620 \\
+modular-small & K 3 & 50 & 50 & 0.965 & 0.965 & 0.564 & 0.583 & 0.550 & 0.574 \\
+modular-large & K 3 & 75 & 10 & 0.845 & 0.846 & 0.542 & 0.561 & 0.535 & 0.558 \\
+modular-large & K 3 & 100 & 10 & 0.749 & 0.750 & 0.528 & 0.545 & 0.523 & 0.542 \\
+modular-large & K 3 & 125 & 10 & 0.656 & 0.658 & 0.516 & 0.530 & 0.512 & 0.532 \\
+\bottomrule
+\end{tabular}
+\caption{Greedy angle refinement: mean motif score of the signal factor $\hat Q^\top A_0 \hat Q$ for the selected greedy order (Greedy) and after refining the plane angle of every $2\times2$ block on the observed matrix under the full complement mask (below the band, or off the lower within-block support, plus everything above the diagonal), on a 720-angle grid with cyclic passes until no strict decrease (at most 50). The order is held fixed, so the change bounds only the final-state angle effect. $N$: matrices per condition (per level when they differ). A reported sensitivity; the published OptimizeTheta minimizes the motif loss alone, and the primary comparison is unchanged. SEM, medians, energy fractions: \nolinkurl{data/greedy_angles_conditions.csv}.}
+\label{tab:sensitivity-greedy-angles}
+\end{table}

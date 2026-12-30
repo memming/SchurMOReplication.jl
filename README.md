@@ -37,9 +37,15 @@ The package provides:
   `LieIdentityTransport`: ports of the line searches and vector transport of
   PyManopt 2.2.1, the optimizer the paper names (Appendix D).
 
-A replication report comparing our results with the paper's figures is in
-preparation; it will be added to this repository with the experiment code and
-an archive of the run outputs.
+The replication is written up in two documents, whose sources are in
+[report/](report/) and whose PDFs are attached to each
+[release](https://github.com/memming/SchurMOReplication.jl/releases): the
+report, *SchurMO: Method, Interpretation, and Replication*, says what SchurMO
+does, what our experiments show and how to use this package; the technical
+record holds the extraction, proofs, audits and every numerical observation
+behind it, including a comparison with the paper's figures and a speed
+comparison with PyManopt 2.2.1. The experiment runners and their outputs are
+not yet part of this repository.
 
 ## Matching the paper
 
@@ -479,4 +485,7 @@ of SchurMO (Lanine et al., 2026)."
 The code is released under the MIT License (see [LICENSE](LICENSE)).
 The PyManopt line-search and transport ports carry PyManopt's BSD 3-Clause
 notice (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
+The report and the technical record (`report/`) are released under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); `report/catniplab.sty`
+and `report/math_preamble.tex` are copies of the lab's LaTeX style files.
 For citation, see [Citing](#citing).

@@ -1,0 +1,955 @@
+%
+%
+\documentclass[11pt]{article}
+\input{schurmo_preamble}
+\usepackage{fancyvrb}
+%
+\setlength{\emergencystretch}{1.5em}
+\externaldocument[R-]{schurmo_record}[schurmo_record.pdf]
+
+\title{SchurMO: Method, Interpretation, and Replication}
+\hypersetup{pdftitle={SchurMO: Method, Interpretation, and Replication},
+  pdfauthor={I. Memming Park}}
+\author{I.~Memming Park\thanks{Written primarily by AI under human direction:
+GPT-6.1-Sol (drafted, revised, figures; independent accuracy and concision reviews);
+Claude Opus 5.5 (reviewed, figures, revised, drafted);
+GPT-6.3-Astra (reviewed only). 2026-12-30.}}
+\date{December 30, 2026; public edition released with
+SchurMOReplication.jl v0.2.1}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Recurrent weight matrices are often dense in neuron coordinates, even when
+the dynamics they generate have a simple organization, such as activity
+passing through a sequence of patterns.
+SchurMO, a method of Lanine, Akobian and Cayco Gajic, searches for an
+orthogonal change of basis in which the matrix approaches a real Schur form
+and concentrates its interactions in a hypothesized motif, such as a chain or
+a band; the authors' related search separates weakly coupled modules.
+We reconstruct the authors' method and its mathematical arguments,
+implement it independently in Julia, and test what its outputs establish.
+On synthetic chains with real eigenvalues, generated as in the paper and
+fitted at its weight $\lambda=0.5$, SchurMO concentrates more matrix energy in
+the chain than naive Schur on every matrix; greedy reordering of the Schur blocks scores higher on most
+noise-free chains of size 25, and SchurMO on every noisy chain and every chain
+of size 50 or more.
+Its fits retain Schur residuals.
+On connectivity among 46 fruit-fly EPG compass neurons, fitting the raw
+connection counts recovers an ordering close to the anatomical ring;
+two normalizations from code accompanying the connectome study the paper
+cites for its anatomical order perform poorly, and the paper's input scaling remains unresolved.
+A good objective value is not the same as recovery, however.
+A high score within a broad candidate pattern can coexist with a low motif
+score on the known synthetic pattern, and minimizing entrywise L1
+without a motif can find representations with lower L1 than a planted
+circuit, or fail to reach it.
+\emph{Our results support SchurMO as a way to test a hypothesized structure
+among interacting activity patterns; recovering a circuit requires assumptions
+and evidence beyond the fitted objective.}
+Our reruns of the authors' published synthetic protocols, with our
+reconstruction of their optimizer, reproduce their main results for real
+chains, bands of known width and modular splitting; bandwidth search, complex chains and modular fits with
+known blocks fall short, with candidate causes in unstated details of the
+success rule, the objective, the generator and the fit.
+A companion technical record holds our extraction of the method, the proofs,
+and the numerical observations with their configuration and provenance.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:overview}
+
+A recurrent weight matrix describes how activity in one variable influences
+activity in another.
+When many of its entries are nonzero, the connectivity graph can be difficult
+to interpret even if the underlying linear dynamics have a simple
+organization.
+For example, activity may pass through a sequence of patterns, each involving
+many neurons.
+That sequence appears dense in neuron coordinates but sparse in coordinates
+aligned with the patterns.
+SchurMO searches over orthonormal coordinates of this kind; in an exact
+Schur form they are the columns of the Schur factor, which its authors call
+Schur modes, and we call fitted coordinates \emph{modes} as well.
+The scientific question is whether such an organization can be recovered from
+a given matrix, and what it reveals about the system.
+Goldman~\cite{Goldman2009-cw} made this distinction concrete: a recurrent
+neuronal network can pass activity through a feedforward chain of patterns,
+maintaining a readout much longer than an individual neuron's decay time.
+His examples already use Schur coordinates; SchurMO, introduced below,
+adds a search over orthogonal coordinates for a specified interaction pattern.
+
+SchurMO, introduced by Alexander Lanine, Liana Akobian and N.~Alex Cayco Gajic
+in \emph{Learning interpretable Schur forms of recurrent weight
+matrices}~\cite{Lanine2026-sa}, a NeurIPS 2026 oral paper,
+makes the choice of coordinates part of an optimization.
+In the authors' method, the user specifies a preferred pattern of
+interactions among modes, a \emph{motif}, and the method searches for an
+orthogonal basis in which the matrix is close to a real Schur form and places
+little weight outside the motif.
+A real Schur form keeps the eigenvalues in its diagonal blocks and lets the
+remaining couplings run in one direction through the modes.
+A chain motif connects successive modes, and a band permits interactions
+among nearby modes.
+The authors' related modular search separates groups of modes with weak
+cross-coupling: it penalizes only the interactions between groups, and
+applies a Schur decomposition within each group afterward.
+
+We reconstruct their method and its proofs, implement it independently in
+Julia as the package SchurMOReplication.jl
+(\href{https://doi.org/10.5281/zenodo.25779125}{doi:10.5281/zenodo.25779125}),
+and evaluate it numerically.
+Throughout, we keep three questions apart: what an exact Schur representation
+can express, whether the optimizer finds a good representation, and whether
+that representation recovers a known structure.
+Our main findings, detailed in \cref{sec:results}, are as follows.
+\begin{enumerate}[label=(\roman*),leftmargin=*,itemsep=2pt]
+ \item On synthetic chains with real eigenvalues, generated as in the paper
+ and fitted at its weight $\lambda=0.5$, SchurMO concentrates more energy in
+ the chain than naive Schur on every matrix.
+ Without noise, greedy reordering of the Schur blocks scores higher on most
+ chains of size 25 and on some of size 10, where the two mostly tie; SchurMO
+ scores higher on every noisy chain and on every chain of size 50 or more.
+ \item On rotated copies of Goldman's 100-neuron memory chain, SchurMO
+ recovers the known mode basis much more closely than ordinary Schur;
+ on a three-mode version both recover it closely, and ordinary Schur is closer.
+ \item Fitting raw EPG connection counts recovers an ordering close to the
+ anatomical ring of these head-direction neurons, but the paper's input
+ scaling remains unresolved.
+ \item A high score within a broad candidate pattern can coexist with a low
+ motif score on the known synthetic pattern.
+ \item Minimizing entrywise L1 without a motif can find representations with
+ lower L1 than a planted circuit, or fail to reach it, so lower L1 alone does
+ not establish circuit recovery.
+\end{enumerate}
+
+\paragraph{Source and scope.}
+We cite the published paper~\cite{Lanine2026-sa} through its arXiv version,
+whose text matches the NeurIPS camera-ready (arXiv:2612.02840v1), and the
+authors' public responses in its
+\href{https://openreview.net/forum?id=8gcHRPsjr5}{OpenReview discussion}.
+Where our earlier settings differ from the
+published ones, the technical record says so and the
+code keeps them selectable.
+\Cref{sec:method} describes the objective and the searches built on it,
+\cref{sec:characterization} what a fitted representation can identify,
+\cref{sec:results} our numerical findings, \cref{sec:practical} how to use the
+implementation, and \cref{sec:conclusions} our conclusions.
+The companion technical record (\nolinkurl{schurmo_record.pdf}) holds the
+operational extraction of the method, the reconstructed proofs, our audits of
+the paper, and the numerical observations with their configuration and
+provenance.
+Its sections, tables and equations carry an R prefix.
+The published synthetic grids, including the noise and complex-spectrum
+sweeps and the modular-accuracy grid, are now compared
+(\cref{R-sec:published-comparison}); the RNN study remains unrun.
+
+\section{The method}
+\label{sec:method}
+
+\paragraph{Why a Schur representation?}
+For linear dynamics, eigenvalues describe growth, decay and oscillation rates.
+A non-normal matrix, one that does not commute with its transpose, can have
+strongly nonorthogonal eigenvectors, so the eigenvalues alone give an
+incomplete picture of how activity propagates.
+A real Schur decomposition expresses the same linear operator in an
+orthonormal basis and retains both the spectral information and the
+couplings.
+Real eigenvalues occupy scalar diagonal blocks and complex pairs occupy
+two-dimensional blocks; in the lower convention used for fitting here, the
+remaining couplings run in one direction through the ordered coordinates.
+Orthogonality preserves Euclidean lengths and angles, so the representation
+does not obtain sparsity by rescaling coordinates.
+Different Schur orderings can nevertheless expose different coupling
+patterns, and the authors' SchurMO chooses among them with a motif.
+
+\paragraph{Convention and objective (paper Sections 2--3).}
+Let $A\in\reals^{n\times n}$ be the fixed input matrix and
+$M\in\reals_{\geq 0}^{n\times n}$ a motif penalty mask.
+The authors use a \emph{lower} real Schur form:
+\begin{equation}\label{eq:similarity}
+ A=QTQ\trp,\qquad Q\in O(n),\qquad T=Q\trp AQ.
+\end{equation}
+Here $O(n)$ is the orthogonal group and $SO(n)$ its determinant-one component.
+An exact $T$ is block lower triangular, with real $1\times1$ blocks and
+real $2\times2$ blocks for complex conjugate eigenvalue pairs.
+Figure~\ref{fig:mode-interpretation} distinguishes interactions among original
+variables from interactions among their orthogonal mixtures.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/mode-interpretation.pdf}
+\caption{\textbf{A chain in mode coordinates can appear dense in the original variables.}
+The panels use the exact known-chain example.
+The original-coordinate interaction graph is dense; one signed readout
+illustrates how a mode combines those variables.
+In the full Schur basis, the same linear operator has chain couplings
+together with its own diagonal self-terms, which here are the eigenvalues.
+Each mode is a pattern across the original variables, and the equivalence
+shown here concerns the linear operator.}
+\label{fig:mode-interpretation}
+\end{figure}
+
+Let $\mathcal T_A$ denote the admissible real Schur forms of $A$.
+The authors pose the exact ordering problem and relax it to
+\begin{align}
+ \min_{T\in\mathcal T_A}\mathcal L_M(T),\qquad
+ &\mathcal L_M(T)=\norm{M\odot T}_F^2,
+ \label{eq:exact}\\
+ \min_{Q\in SO(n)}\mathcal L(Q),\qquad
+ &\mathcal L(Q)=\lambda\mathcal L_{\mathrm{Schur}}(Q)
+ +(1-\lambda)\norm{M\odot(Q\trp AQ)}_F^2.
+ \label{eq:relaxed}
+\end{align}
+The symbol $\odot$ means entrywise multiplication.
+We take $\lambda\in[0,1]$, so that both terms carry nonnegative weight.
+For an entirely real spectrum, the paper specifies
+\begin{equation}\label{eq:real-penalty}
+ \mathcal L_{\mathrm{Schur}}(Q)
+ =\norm{\operatorname{upper}(Q\trp AQ)}_2^2,
+\end{equation}
+where $\operatorname{upper}$ collects strictly upper-triangular entries.
+Figure~\ref{fig:method-masks} illustrates the real-penalty chain case.
+For a spectrum containing complex pairs, the paper's Section 3.2 instead
+describes a squared $\ell_2$ penalty from the second superdiagonal onward and an
+$\ell_1$ penalty on the first superdiagonal.
+It does not supply a separate fully parameterized formula for this case.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/method-masks.pdf}
+\caption{\textbf{Together, the real Schur and motif masks select a chain.}
+Rows are targets and columns are sources, as in the labeled-entry panel.
+The penalty masks mark unwanted entries; the allowed pattern contains
+the diagonal and first subdiagonal.
+This is a convention and mask illustration, not a result for the complex penalty.}
+\label{fig:method-masks}
+\end{figure}
+
+Matrix energy means the sum of squared entries; the authors' motif score is
+the fraction of that energy on the support of the generating matrix, which is
+known only for synthetic data.
+We also report a candidate-band score, the same fraction within the tested
+band, which includes the diagonal.
+Both penalties in \eqref{eq:relaxed} are soft, so every fitted matrix must be
+assessed for both types of residual.
+
+\paragraph{Optimizer and motif searches.}
+The authors minimize \eqref{eq:relaxed} by Riemannian conjugate gradient
+from independent starts drawn uniformly from $SO(n)$, and retain the restart
+with the lowest final combined loss.
+The optimization is nonconvex, and independent starts can return different
+answers even when an exact structured representation exists.
+The paper supplies no convergence or global recovery theorem.
+We note that for a real spectrum and $0<\lambda<1$, zero loss corresponds
+to an exact lower-triangular form satisfying the motif, but the optimizer need
+not find it.
+
+The core optimizer takes a fixed motif mask.
+Discovering a bandwidth or a modular partition requires additional decisions
+about which masks to fit and when to accept them, and the authors give
+searches for both.
+Their BandSearch varies the bandwidth of the band mask in \eqref{eq:relaxed}.
+Their BestSplit compares candidate divisions into two groups by their squared
+off-block energy, which the published version normalizes by the size of the
+cut, with no Schur term, and their Blockify applies that split recursively
+before a Schur decomposition within each recovered block.
+Their thresholds and search rules therefore affect the recovered structure as
+well as the quality of the individual fits.
+Sections~\ref{R-sec:method} and~\ref{R-sec:searches} give the operational
+extraction, the chain-experiment settings and the search rules, including
+their failure behavior.
+
+\paragraph{What a mode means.}
+Each mode is a linear combination of the original variables, with
+coefficients from one vector of an orthonormal basis.
+Those coefficients can have either sign.
+An edge between two modes therefore describes a relation between patterns of
+activity; it does not identify a synapse between two neurons.
+Goldman's two-neuron examples make this concrete
+(\cref{fig:goldman-two-neuron}).
+In each of his three printed networks the two neurons connect reciprocally,
+and all three share the same pair of orthonormal modes.
+In mode coordinates, however, one network is pure feedback, one is a purely
+feedforward link from the first mode to the second, and one combines the two.
+Only the feedback network sustains its response; in the other two, activity
+passes from the first mode to the second and eventually decays.
+For a linear system, a full change of coordinates preserves the dynamics when
+inputs and readouts are transformed consistently.
+For a nonlinear recurrent network, a general rotation also changes the
+coordinate representation of the nonlinearity, so a motif in its weight
+matrix alone supports a more limited dynamical interpretation.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/goldman-two-neuron.pdf}
+\caption{\textbf{Recurrence in neuron coordinates can become feedback,
+feedforward coupling, or both in mode coordinates.}
+Reconstruction of Goldman's Figure~4 from its printed weights, with target
+rows and source columns.
+Each column shows neuron and mode weight matrices, neuron activity, and
+mode amplitudes following the same post-pulse state $(2,0)$.
+Solid blue and dashed orange indicate coordinates 1 and 2.
+The mode traces use Goldman's non-unit patterns, with coefficients equal
+to unit-basis coordinates divided by $\sqrt{2}$.
+Time is measured in units of the intrinsic time constant $\tau$;
+the generator includes the leak term and is $(W-I)/\tau$.}
+\label{fig:goldman-two-neuron}
+\end{figure}
+
+\paragraph{Objectives without a Schur penalty.}
+Two further objectives use the same orthogonal search with no Schur term.
+The paper's EPG extension asks a related but distinct question: can the
+original neurons be ordered to expose their ring connectivity?
+Its objective penalizes connections outside a circular band, negative
+connections and the absolute entries of the basis, favoring sparse bases.
+The fitted basis is then rounded to a permutation, so that each coordinate
+again corresponds to an original neuron, and the resulting ring order is
+evaluated against anatomy.
+Finding a rotated mode basis and recovering a biological ordering therefore
+require different evidence.
+
+The published Appendix~J, introduced in the authors'
+\href{https://openreview.net/forum?id=8gcHRPsjr5&noteId=q9YoNLCUjj}{public response on OpenReview},
+searches for sparse structure with no prescribed support.
+Our implementation of this search, \texttt{fit\_entry\_l1}, minimizes the
+entrywise L1 norm of the transformed matrix, the sum of the absolute values of
+all entries of $Q\trp AQ$, over orthogonal $Q$, with no motif mask and no
+Schur penalty (\cref{R-sec:sparsification}).
+Its sparsity term acts on the transformed weights, so the resulting modes can
+remain mixtures of neurons.
+Orthogonal similarity preserves singular values, so their sum, the nuclear
+norm, bounds the objective from below; the bound need not be attained.
+
+\section{What a fitted representation can identify}
+\label{sec:characterization}
+
+\paragraph{Exact Schur bases.}
+The authors prove that, with distinct real eigenvalues and a fixed
+ordering, an exact Schur basis is unique up to mode signs (their Theorem~A.4;
+\cref{R-theorem:simple}).
+Sign flips do not change a squared masked objective, so, as they note, the
+exact problem reduces to a search over eigenvalue orderings, and different
+orderings can change the modes (\cref{fig:identifiability}).
+With complex pairs, rotations within each pair's plane can change individual
+off-diagonal entries without changing the ordered spectrum, so a search over
+discrete block orderings need not optimize that continuous freedom;
+repeated eigenvalues can leave further basis freedom.
+Repetition need not add freedom, however: we show that Goldman's ideal
+single nilpotent chain fixes its exact Schur basis up to signs
+(\cref{R-sec:goldman}).
+The paper conjectures that the exact ordering problem is NP-hard and relates
+it to balanced graph bisection.
+As the authors state, that argument leaves a uniform perturbation bound
+open; we add that it uses a bisection mask rather than a chain or band mask,
+so it is evidence for hardness, not a proof (\cref{R-sec:complexity}).
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/identifiability.pdf}
+\caption{\textbf{A mode interpretation retains coordinate choices.}
+Mode sign reversals can change displayed edge signs while preserving the
+represented operator and its squared motif cost.
+A different eigenvalue ordering can require a rotated basis.
+For a simple complex pair with fixed block ordering, the two-dimensional
+mode plane still admits different orthonormal axes.
+The sign and ordering panels are exact toys; the complex-pair panel
+sketches its two-dimensional plane.
+The diagram uses the method's lower convention;
+the proofs in the technical record use upper Schur forms.}
+\label{fig:identifiability}
+\end{figure}
+
+\paragraph{Fitted bases.}
+The fitted objective is weaker than the exact problem.
+At finite penalty weight, a minimizer of \eqref{eq:relaxed} need not be
+exactly triangular or solve \eqref{eq:exact}, and the exact uniqueness
+statement does not imply a unique finite-loss fit.
+The paper's penalty for complex spectra is nonsmooth, and we find that even
+an exact generating motif need not be its local minimizer
+(\cref{R-sec:limits}).
+Because that penalty and the EPG objective contain absolute values, a solver's
+stopping status alone does not establish stationarity.
+The paper also leaves some penalty and threshold settings unspecified, and
+names its optimizer by algorithm, library and version but not its line
+search, coefficient rule or vector transport.
+Noise can introduce complex eigenvalue pairs into data generated from a
+real-spectrum matrix, changing which exact Schur patterns are possible.
+In our cohorts, the computed Schur forms of some noiseless non-normal chain
+inputs also
+contain complex blocks, despite their real generating spectra.
+Section~\ref{R-sec:characterization} states the paper's theorems with their
+hypotheses and reconstructs the proofs.
+
+\paragraph{Sparse representations.}
+\label{sec:sparsification}
+A lower L1 value does not by itself identify the original circuit.
+As the authors point out in their
+\href{https://openreview.net/forum?id=8gcHRPsjr5&noteId=cuqhXZdTlt}{public discussion}, simultaneously
+permuting rows and columns preserves entrywise L1 and the number of nonzero
+entries while moving them, so the same circuit can receive a low score
+against an unaligned planted support; they relate optimal permutation
+alignment to quadratic assignment~\cite{Cela2010-ls}.
+Conversely, our example shows that a different circuit can have lower L1.
+In an isolated equal-weight fan, two inputs drive a common target.
+Rotating the two input coordinates into their sum and difference leaves a
+single edge, with lower L1 and fewer nonzero entries than the planted pair;
+no signed relabeling of the planted circuit produces it
+(\cref{R-tab:sparsity-ambiguity}).
+We therefore judge recovery by evidence beyond the optimized scalar: support
+recall and weight error after aligning the fitted and generating bases,
+together with norms, thresholded counts and retained energy.
+
+\section{Numerical findings}
+\label{sec:results}
+
+Each finding below points to the technical record, which gives numerical
+summaries with configuration and provenance.
+The experiments separate testing a structure the user specifies before
+fitting, such as a chain or a band of given width, from inferring one, such
+as a bandwidth, a block partition or a circuit.
+The inferred answers depend on further choices, such as a success rule or a
+stopping tolerance, that can change them.
+
+\paragraph{Goldman's memory examples.}
+We reconstruct Goldman's printed two-neuron models
+(\cref{fig:goldman-two-neuron}) and new rotated instances
+of his chain construction (\cref{R-sec:goldman}).
+The examples distinguish the synaptic matrix from the continuous-time
+generator, which also includes the neuron's leak.
+In the long chain every ideal generator eigenvalue has the same negative
+real value, yet successive activity patterns sustain the readout for a
+finite time long after the intrinsic decay time.
+This is a statement about interacting modes, not a hidden sequence of
+individual neurons.
+For the ideal single chain, ordinary exact Schur already gives that chain:
+the nested kernels fix its basis up to signs even though its eigenvalues
+are repeated.
+Our three-mode reconstruction is recovered closely by both methods;
+ordinary Schur gives a closer basis even though SchurMO has lower loss.
+The large construction tests numerical recovery of a known representation,
+rather than a new motif-discovery task.
+
+Across ten newly rotated size-100 chains, each selected from twenty starts,
+SchurMO places over 99.98\% of matrix energy on the planted edges in every
+draw, with much smaller ordered basis errors than naive Schur
+(\cref{fig:goldman-memory,R-tab:goldman-long}).
+Individual starts can retain a high chain score while differing markedly
+from the ordered generating basis.
+Evaluation must therefore include basis agreement and restart variability.
+These fits use the known real-spectrum construction; they do not identify
+a latent coordinate system from observed data.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/goldman-memory.pdf}
+\caption{\textbf{Goldman's chain sustains a readout for a finite time, and its known
+mode basis can be recovered numerically from dense weights.}
+\textbf{(A)} Selected planted-mode responses after a pulse into mode 1;
+each curve is divided by its own peak and numbered by its mode index.
+\textbf{(B)} The analytic equal-weight readout for 100 modes and intrinsic
+time constant 0.1 seconds, compared with intrinsic decay.
+These curves describe the known construction, not a prediction test of
+the fits or Goldman's optimized Figure~6C readout.
+\textbf{(C)} Candidate-pattern and planted-edge energy scores of the ten
+loss-selected fits and ordinary Schur references.
+\textbf{(D)} Sign-aligned basis errors without permutation: colored points
+show the same selections, with SchurMO outlined; gray points retain all
+200 valid fitted endpoints.
+The draws rotate one ideal operator. All selected fits reach the ten-second
+cap; none of the stop reasons proves recovery or optimality.}
+\label{fig:goldman-memory}
+\end{figure}
+
+\paragraph{Chain motifs.}
+Under the published protocol we generated chains with real eigenvalues at six
+sizes from 10 to 125 and three noise levels, and compared SchurMO with two
+Schur baselines on the same matrices (50 per condition; greedy on 10 of them
+at the three largest sizes), with SchurMO at the paper's weight $\lambda=0.5$.
+Naive Schur keeps the library's returned block order; greedy reorders the
+real and complex blocks of the Schur form to reduce motif cost, with swaps
+between any two blocks.
+SchurMO scores above naive Schur on all 540 matrices.
+Against greedy the outcome depends on noise and size
+(\cref{fig:chain-pairs}).
+Without noise greedy scores higher on 37 of 50 chains at size 25 and on 16
+of 50 at size 10, where on most of the others both scores lie within
+$10^{-15}$ of 1; SchurMO scores higher on every chain of size 50 or more and
+on every noisy chain (\cref{R-tab:chain-pairs}).
+An earlier comparison on 25 saved chains per size, with greedy restricted to
+adjacent swaps and another line search for SchurMO, had SchurMO above greedy
+on every pair at sizes 25 and 50 (\cref{R-tab:mixed-cohort}).
+Mainly greedy improved between the two, and since several settings changed,
+the comparison does not isolate why.
+SchurMO fits trade Schur residual against motif concentration, whereas the
+baselines retain quasi-triangular Schur structure in the computed matrix.
+Greedy follows our interpretation of the paper's underspecified rotation
+search, and the methods have different budgets.
+Our SchurMO and naive Schur scores agree with the paper's Figure~3B at sizes
+25 and 50; greedy agrees at size 25 and lies above the published value at
+size 50 (\cref{R-tab:published-comparison-3B}).
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/published-chain-pairs.pdf}
+\caption{\textbf{Greedy reordering scores higher than SchurMO only on small
+noise-free chains.}
+Each point is one real chain from the published protocol: the SchurMO motif
+score minus the greedy motif score on the same matrix (scored on the
+noise-free matrix, as in the comparison), in percentage points,
+by size, without noise (A) and at two noise levels (B, C); panel A has its
+own vertical scale.
+Numbers in A count the matrices, of 50, on which greedy scores higher; ties
+agree to roundoff, with both scores within $10^{-15}$ of 1.
+Greedy ran on 10 of the 50 matrices at sizes 75--125.
+SchurMO uses the published restarts and our reconstruction of the authors'
+optimizer from PyManopt's default line search; greedy tries 10 block orders; the budgets differ
+(\cref{R-tab:chain-pairs}).}
+\label{fig:chain-pairs}
+\end{figure}
+
+\paragraph{EPG ring ordering.}
+EPG neurons form part of the fruit fly's head-direction circuit.
+We fitted the paper's ring-ordering objective to the raw connection counts of
+46 EPG neurons in one fixed scrambled order, from 50 starts, and selected the
+endpoint by its rounded off-band energy alone; anatomy is used only for
+evaluation.
+The selected order has about 1.2\% pairwise error under our proposed
+ring-order metric, against a median near 35\% for random orders
+(\cref{fig:epg-result}).
+The metric respects anatomical ties and ring symmetries.
+Both normalizations in code accompanying the connectome study that the
+paper cites for its anatomical order
+(\nolinkurl{github.com/emebeiran/connconstr}) remain near the scrambled
+input's error.
+The paper's input scaling is unresolved, and scaling changes the balance
+between the connectivity and basis penalties.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/epg-result.pdf}
+\caption{\textbf{Fitting raw connection counts recovers the ring more closely
+than either normalized variant.}
+\textbf{(A--C)} The same raw connectivity in a representative anatomical order,
+the saved scrambled order, and the rounded order of the selected raw-count
+fit, with rows as targets, columns as sources and a shared log-like color
+scale; corner connections reflect the ring's wrap.
+Panel C is shown without any anatomical shift or reflection.
+\textbf{(D)} Rounded off-band energy and ring-order error of all 50 endpoints
+per variant, with energy in squared raw-count units on a logarithmic axis.
+Outlined markers are the selections, made by rounded energy alone;
+the star and cross mark the anatomical representative and the scrambled input.
+Ring error respects anatomical ties and allows cyclic cuts and reflection.
+The normalized inputs use the two Delta7 scalings from that connectome code;
+neither is confirmed as the paper's input.}
+\label{fig:epg-result}
+\end{figure}
+
+\paragraph{The published experiments.}
+We reran every published synthetic experiment under its published protocol
+where the paper states it (matrix counts, restarts and iteration caps), with
+our defaults where it does not (\cref{R-tab:published-gaps}), and greedy
+reordering at the three largest sizes on 10 of the 50 matrices, for budget.
+We used our reconstruction of the published optimizer: the paper names
+PyManopt~2.2.1 but no line
+search or vector transport for its conjugate-gradient fits, so we ported that
+version's defaults
+(\cref{R-sec:published-optimizer}).
+The line search matters: with a different one, our modular splitting missed
+the planted top-level split in many large matrices, whereas with PyManopt's
+it matches the published accuracy.
+The record compares every published figure point we could match with ours
+(\cref{R-sec:published-comparison,R-fig:published-overview}).
+The main results reproduce: under the main protocols SchurMO on real chains
+and on bands of known width lies within 0.01 of the published scores, and
+modular splitting agrees with its published accuracy at most points.
+Four do not.
+Bandwidth search depends on its success test (\cref{R-tab:band-outcomes}).
+Under the test we read from the paper, which scores each fit on the
+generating band and so needs it, 251 of 350 searches return no width; under
+Algorithm~1's test on the candidate band itself few fail, but about half
+return a width above the true one.
+Each returns the true width in about one search in eight.
+The paper states that its estimates lie at or below the true width, although
+its own first bar lies above it; its test probably differs from both of ours.
+Complex chains score lower; on the matrices we checked, PyManopt itself
+gives the same low scores on the objective as we read it, with every fit
+stopping early, so how the authors treated the nonsmooth complex penalty
+remains open.
+Modular fits with the true blocks given score lower under noise; at the
+larger sizes the alternative reading of the objective comes much closer but
+remains slightly below, and the naive baseline on the same matrices suggests that the
+published generator allows smaller blocks.
+Greedy reordering scores slightly lower on bands, by about the amount a
+different angle search changes it.
+Run times grow faster with size than the published ones.
+On real chains on one machine, with the same inputs and starts,
+PyManopt~2.2.1 grows like the published run times, while our Julia solver
+time is shorter at every tested size, about 30 times at $n=10$ and twice at
+$n=125$ (\cref{R-sec:benchmark}), which suggests that our implementation,
+with its small cost per step at small sizes, accounts for at least part of
+the steeper growth.
+In whole-process time, ten starts at $n=10$ took about 26 seconds in Julia
+against 2 in Python, most of it Julia's start, package loading and
+compilation, so a few small fits run faster in Python.
+
+\paragraph{Broad candidate patterns.}
+A motif score is meaningful only relative to the pattern on which it is
+computed.
+On a size-25 noisy band, the selected fit at the generating width scores
+below 0.995, the authors' BandSearch success threshold, which we apply here to
+fixed-width fits.
+The full width permits the whole lower triangle: its fit has candidate-band
+score about 0.999 but motif score only 0.807 on the known synthetic pattern, and
+every full-width fit reached its time cap (\cref{R-tab:band-n25}).
+A score must therefore be reported with its pattern, width and stopping
+reason.
+
+\paragraph{Sparse search on planted circuits.}
+We generated 20 synthetic inputs at two sizes and two support densities, each
+a sparse planted matrix expressed in a hidden orthogonal basis.
+Entrywise-L1 search, selected from ten starts per input, beats naive Schur in
+every comparison.
+In 14 inputs it finds lower L1 than the planted circuit, so the planted
+weighted circuit is not an L1 minimizer for those inputs.
+The other six searches do not reach the planted value, and in one of them a
+rotation of the planted basis also lowers the reference loss: objective
+mismatch and search shortfall coexist
+(\cref{R-tab:sparsity-comparison,R-tab:l1-diagnostics}).
+These outcomes come from our own comparison; the authors' ensemble, which the published Appendix~J specifies, is
+rerun in the published-protocol comparison (\cref{R-sec:published-comparison}).
+
+\paragraph{Sparse search on EPG connectivity.}
+We also applied the authors' hypothesis-free L1 objective to the real EPG
+matrix, a combination of ours: the best of fifty L1 fits reduces entrywise L1 by
+40\% from neuron coordinates, but one naive Schur basis already achieves
+nearly all of that reduction, and both bases strongly mix neurons
+(\cref{R-tab:epg-entry-l1}).
+The result supports exploratory sparsification of modes, not recovery of a
+neuron order or circuit.
+
+\section{Using SchurMO in practice}
+\label{sec:practical}
+
+The package provides three families of search over orthogonal bases:
+Schur motif search, block discovery, and searches without a Schur term.
+They share the optimizer and its conventions for explicit starts, budgets and
+failure records, but they answer different scientific questions, and their
+outputs support different interpretations.
+Choose the family from the question before choosing its settings.
+
+\subsection{Choosing a search}
+\label{sec:choosing-search}
+
+\paragraph{Schur motif search.}
+Use \texttt{fit\_motif} to test a specified chain or band hypothesis about
+interactions among modes.
+Its objective \eqref{eq:relaxed} combines a soft Schur term with a motif
+penalty, so every fit carries both residuals.
+\texttt{band\_search}, our implementation of the authors' BandSearch,
+varies the bandwidth through repeated fits; its
+returned width depends on the success test, threshold and restart rule and is
+not a certified minimum width (\cref{R-sec:searches}).
+Returning a width differs from recovering a generating one: the test we read
+from the paper scores each fit on the generating band, which real data do not
+supply, and a test on the candidate band itself often returns a wider band
+(\cref{R-tab:band-outcomes}).
+The worked example in \cref{sec:common-workflow} uses this family.
+
+\paragraph{Block discovery.}
+Use \texttt{best\_split} to compare divisions of the modes into two groups,
+and \texttt{blockify} to apply that split recursively to discover weakly
+coupled modules; they implement the authors' BestSplit and Blockify.
+The split objective penalizes interactions between the groups in both
+directions and has no Schur term; \texttt{blockify} applies a Schur
+decomposition within each accepted block afterward.
+Every setting must be stated: the minimum block size, depth limit, off-block
+tolerance, boundary rule and the starts for each candidate cut.
+These settings shape the partition as much as the quality of the individual
+fits does.
+The returned matrix retains the cross-block residuals of accepted splits, so
+inspect them together with the node history, including incomplete and failed
+nodes, before treating the result as block-diagonal.
+The split objective does not determine the axes within a block; the final
+Schur step fixes them by convention.
+The published Algorithm~3 applies the tolerance to the size-normalized
+off-block loss that \texttt{BestSplit} uses to compare cuts (the raw
+off-block fraction favors unbalanced cuts); the published main text states
+only a necessary condition, on the raw fraction.
+In the published protocol (three blocks, size 100,
+$1/\sqrt{\mathrm{SNR}}=0.1$, tolerance 0.04), the returned block sizes
+matched the planted ones on 48 of 50 matrices with our reconstruction of the
+published optimizer and on 29 of 50 with an Armijo line search.
+Our test that accepts a split whenever that condition holds on the observed
+matrix kept splitting
+down to near the minimum block size and matched none
+(\cref{R-tab:blockify-sizes}).
+\Cref{sec:modular-alignment} discusses one proposed application.
+
+\paragraph{Searches without a Schur term.}
+These searches use the same orthogonal optimization for different questions,
+and each needs its own evidence.
+\texttt{fit\_entry\_l1}, our implementation of the authors' hypothesis-free
+search, minimizes the entrywise L1 norm of the transformed matrix, with no
+motif and no Schur penalty, to explore sparse representations without a
+prescribed support.
+Its modes can remain mixtures of neurons, and a lower L1 value need not
+recover the original weighted circuit (\cref{sec:sparsification}).
+It also accepts starts from \texttt{Manifolds.OrthogonalMatrices(n)},
+including both determinant components.
+If the question concerns the order of individual neurons, use an ordering
+objective and assess the rounded permutation on the original connectivity.
+\texttt{fit\_epg}, which fits the authors' ring-ordering objective, serves
+that purpose for a circular-band hypothesis; it
+selects among restarts by rounded off-band energy, and anatomy should be
+reserved for evaluation.
+Its ring assumption and penalty weights, which have no defaults, should not be
+transferred to an unrelated network without justification.
+
+\subsection{Workflow common to all searches}
+\label{sec:common-workflow}
+
+\paragraph{Fix conventions, units and preprocessing.}
+Use a finite real square matrix, with target rows and source columns;
+transpose data stored with source rows.
+The package's masks follow the authors' lower convention and mark entries
+to penalize, not entries to retain.
+For chains and bands, the upper triangle is handled separately by the Schur
+term, so the complement of the motif penalty mask is not the allowed pattern.
+Use \texttt{chain\_mask} and \texttt{band\_mask} for those standard patterns.
+Keep the diagonal unless the scientific model explicitly excludes it.
+State whether the matrix contains synaptic weights, a continuous-time
+generator, or a sampled transition operator.
+Sampling Goldman's continuous-time chain fills the lower triangle of its
+transition matrix in the mode basis, so a chain hypothesis must also
+specify the time representation (\cref{R-sec:goldman}).
+Inspect a naive Schur decomposition before fitting, including its real and
+complex blocks; an exact real triangular form is unavailable for a genuinely
+nonreal spectrum.
+On non-normal inputs, computed complex blocks can also reflect numerical
+perturbations rather than the generating spectrum.
+The complex penalty requires an explicit weight and has the limitations in
+\cref{R-sec:limits}.
+Record any rescaling.
+Uniform positive rescaling preserves the minimizers of the real squared
+objective and the pure L1 objective, while changing loss magnitudes,
+absolute stopping behavior and, for the smoothed L1 search, the size of its
+fixed smoothing levels relative to the entries.
+With an EPG basis penalty or the complex penalty's mixed absolute and
+squared terms, it can also change the relative weights and minimizers.
+Our EPG comparison shows why a normalization and fixed coefficients must be
+treated as a complete experimental setting.
+
+\paragraph{Run independent starts with an explicit budget.}
+Instantiate the pinned environment from the repository root with
+{\small\verb|julia --project=. -e 'using Pkg; Pkg.instantiate()'|}.
+Then run the example in \verb|julia --project=.|; this environment includes
+the \texttt{Manifolds} dependency used below.
+For a real-spectrum chain hypothesis and a real Float64 matrix \texttt{A}
+already in memory, the following illustrates the package workflow:
+
+\begin{Verbatim}[fontsize=\small, xleftmargin=1.5em,
+                 frame=leftline, framesep=1em, baselinestretch=1.1]
+using Random, SchurMOReplication
+import Manifolds
+
+n = size(A, 1)
+rng = Xoshiro(20261108)
+starts = [rand(rng, Manifolds.Rotations(n))
+          for _ in 1:20]
+solver = SolverOptions(max_iterations=10_000,
+                       max_time=30.0)
+fit = fit_motif(A, chain_mask(n);
+               lambda=0.5, starts, solver)
+r = selected_restart(fit)
+r === nothing && error("All restarts failed")
+@show r.losses r.stop
+T, Q = r.T, r.Q
+\end{Verbatim}
+The sampler supplies Float64 starts with determinant +1, as required by
+\texttt{fit\_motif}; a Schur basis used as a start may need a column sign flip.
+The weight \texttt{lambda} multiplies the Schur term.
+The selected result minimizes the combined fitting loss among valid
+restarts, not a ground-truth recovery metric.
+The seed, starts, mask, weight and budget are part of the result.
+The example uses our chain-search profile, not universal settings.
+Its 30-second soft cap applies to each restart.
+Time caps depend on machine speed and are checked between iterations;
+record them alongside the iteration budget and actual stopping reasons.
+The first fit in a fresh Julia session compiles the solver, about ten
+seconds on our benchmark machine after about five seconds of package loading
+(\cref{R-sec:benchmark}), and a fit at a further new size compiles part of
+it again; later fits avoid nearly all of that cost.
+The other searches take explicit starts and a solver in the same way, for
+example \texttt{fit\_entry\_l1(A; starts, solver, smoothing)};
+\texttt{best\_split} and \texttt{blockify} take starts for each candidate cut
+and name their split loss and size guard.
+For a first run with a known answer, fit a Goldman chain built by
+\texttt{rotated\_chain} of \nolinkurl{examples/goldman2009.jl} and compare the fit with ordinary Schur and the planted
+basis.
+\nolinkurl{examples/goldman2009.jl} defines the Goldman networks, their
+generators and analytic responses; \nolinkurl{examples/README.md} gives the
+commands.
+When you run an experiment, keep all endpoints and failures.
+The dense basis and workspace still require substantial memory for large
+networks, even when the original connectivity is sparse.
+Time a small run before committing to a grid.
+Before interpreting unfamiliar data, calibrate on synthetic matrices at
+comparable size, scale and noise, retaining the generating basis and its
+objective value.
+
+\paragraph{Assess the representation before interpreting it.}
+Inspect the transformed matrix, every component of the selected objective,
+baseline comparisons, restart variability and stopping reasons.
+A wider allowed pattern can improve a score without recovering the intended
+structure; record the searched family when the pattern itself is selected.
+For \texttt{fit\_motif}, \nolinkurl{motif_endpoint_status(fit)} separates
+validity from stopping diagnostics.
+No stopping label alone establishes a minimum; independent bounds and known
+solutions provide stronger evidence in special cases.
+For the L1 extension, \texttt{sparsity\_metrics} requires explicit thresholds
+and reports retained energy alongside counts.
+Retain inexpensive Schur and symmetric-part reference representations:
+on the EPG input, only one of fifty L1 fits from Haar starts improves on naive Schur
+(\cref{R-tab:epg-entry-l1}).
+For synthetic recovery, retain the generating basis and report raw and
+candidate-aligned support and weight errors.
+A good motif score alone can conceal missing true edges.
+
+\paragraph{Validate the scientific interpretation separately.}
+Columns of the fitted basis describe activity patterns, not individual neurons.
+For linear dynamics, transform inputs and readouts consistently with the state
+coordinates.
+Removing off-motif entries changes the dynamics and requires separate validation.
+A motif in a transformed nonlinear network's weight matrix does not by itself
+establish equivalent dynamics with the original activation functions.
+Check the proposed organization against independent observations or domain
+constraints appropriate to the question.
+Treat the output as a representation with stated residuals; support any
+circuit interpretation with separate evidence.
+
+%
+\brokenpenalty=10000
+\subsection{Aligning modular LDSs across sessions or subjects}
+\label{sec:modular-alignment}
+
+The authors suggest that SchurMO could identify modular groups in a linear
+dynamical system (LDS) fitted to neural data
+(\href{https://openreview.net/forum?id=8gcHRPsjr5&noteId=q9YoNLCUjj}{public response}).
+We propose a further use, ours and untested: shared modular dynamics as a
+hypothesis for aligning LDSs fitted to different sessions or subjects.
+If the fitted models recover shared, weakly coupled dynamical modules,
+an orthogonal block decomposition can help find corresponding latent
+subspaces even when the recorded neurons differ.
+The block objective penalizes interactions between modules in both directions.
+Alignment can then proceed between modules before comparing individual axes.
+This can reduce a full latent-space rotation to module matching and smaller
+rotations within matched modules.
+Module dimensions, timescales and internal dynamics can help distinguish
+their identities, without imposing a chain within each module.
+The \texttt{best\_split}/\texttt{blockify} path supplies candidate partitions
+for individual models; matching these partitions across sessions is a
+proposed application, not a demonstrated result here.
+
+Modularity alone leaves basis choices unresolved.
+The off-block objective is unchanged by orthogonal basis changes within
+each fixed module, so a modular fit does not determine its internal axes.
+Blockify's final Schur step chooses internal axes by convention; it does not
+establish their correspondence across sessions.
+Module order can change, and identical dynamics in different modules can
+also make their separation ambiguous.
+The first target should therefore be correspondence between dynamical
+subspaces; individual axes need further information from internal dynamics
+or shared inputs and readouts.
+Weak dynamical distinctions relative to estimation noise make that
+orientation unreliable.
+
+Use comparable latent dimensions, time bins and partition settings,
+including the minimum block size, off-block tolerance and size guard.
+State the metric in which the bases are orthogonal.
+An unrestricted LDS admits non-orthogonal coordinate changes as well.
+Normalizations based on process noise, state covariance or loadings need not
+define the same alignment problem.
+Weak coupling is defined in the stated metric; noise shared across modules
+can make exactly decoupled dynamics appear coupled after whitening.
+Compare corresponding module operators in that metric, retaining genuine
+session differences rather than forcing identical dynamics.
+Shared task inputs or behavioral measurements can help resolve remaining
+ambiguities when the alignment uses them only on training data.
+Transform the fitted inputs, observation maps, noise covariances and initial
+state distribution consistently with every change of state coordinates.
+
+Validation should resample the whole fit, metric estimation and alignment
+procedure, and assess module correspondence separately from internal axes.
+Held-out transfer of a fixed decoder tests correspondence in the directions
+it reads out; it cannot establish alignment in the decoder's null space.
+Using the same behavioral variables to anchor alignment and assess decoding
+also limits that evidence, even on separate trials.
+The next experiment should fit LDSs to finite observations of shared hidden
+modules, with different observation maps, and include controls without
+shared modules.
+Our matrix-level modular checks do not yet establish this alignment ability.
+
+\section{Conclusions}
+\label{sec:conclusions}
+
+The strongest evidence here supports hypothesis-guided representation search.
+On synthetic chains with real eigenvalues, generated as in the paper and
+fitted at $\lambda=0.5$, SchurMO concentrates interactions in a prescribed
+chain more effectively than
+naive Schur on every matrix and than greedy reordering on every noisy or
+larger chain, and the raw-count EPG ordering agrees closely with anatomy on
+one fixed scramble.
+Both results carry qualifications.
+Greedy reordering scores higher on most noise-free chains of size 25.
+The chain fits retain Schur residuals, and their mean motif scores remain
+below the unit score of the known generating chain.
+The EPG agreement is sensitive to scaling and penalty balance, and its rounded
+off-band energy remains above that of the representative anatomical order.
+Neither result identifies a unique physical circuit or completes the paper's
+broader experimental program.
+The Goldman reconstructions also distinguish numerical recovery from exact
+theory: ordinary Schur gives the closer basis in the small example,
+whereas motif search is much closer in the long-chain cohort.
+
+A good objective value and a recovered structure are different things.
+With a known reference, we separately ask whether the reference minimizes
+the chosen objective and whether the search reaches its value.
+In the synthetic L1 comparison the planted circuit often does not minimize
+L1, while the finite search sometimes remains above its loss; one input shows
+both (\cref{sec:results}).
+Lower L1 can also coexist with more entries above a declared threshold, and a
+high true-support energy score can coexist with missing true edges.
+Norms, counts, retained energy, support errors and weight errors answer
+different questions and should be interpreted together.
+On the EPG network, entrywise L1 produces strongly mixed modes, and an
+ordinary Schur basis already gives nearly all of its reduction.
+Section~\ref{R-sec:detailed-analysis} analyzes the sparsification results
+in detail.
+
+In our proposal, shared modular organization could make cross-session or
+cross-subject LDS alignment more tractable by identifying corresponding dynamical subspaces
+before orienting their internal axes (\cref{sec:modular-alignment}).
+This is a motivated application of the block objective, conditional on a
+comparable state metric and distinguishable modules.
+No cross-session module matching has yet been run, on either matrices or
+LDSs estimated from observations.
+
+Further validation should keep the scientific target and optimization quality
+separate.
+For the L1 extension, comparing optimization methods on the same saved
+inputs, starts and known reference values is more informative than
+interpreting uncertified stops as recovery.
+For replication of the main method, the published synthetic grids are now
+run (\cref{R-sec:published-comparison}); the bandwidth-search success
+rule, the treatment of the complex penalty, the modular generator and fit,
+the EPG input scaling and the RNN experiment remain open.
+The implementation supports controlled exploration of interpretable
+representations; recovering an original circuit or predicting neural dynamics
+requires additional assumptions and independent validation.
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}

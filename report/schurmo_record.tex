@@ -1,0 +1,3106 @@
+%
+%
+\documentclass[11pt]{article}
+\input{schurmo_preamble}
+\externaldocument[C-]{schurmo_core}[schurmo_core.pdf]
+%
+%
+\renewcommand{\thesection}{R\arabic{section}}
+\renewcommand{\thetable}{R\arabic{table}}
+\renewcommand{\thefigure}{R\arabic{figure}}
+\renewcommand{\theequation}{R\arabic{equation}}
+%
+\usepackage{longtable}
+%
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\renewcommand{\thealgorithm}{R\arabic{algorithm}}
+\algnewcommand{\IfThen}[2]{\State \algorithmicif\ #1\ \algorithmicthen\ #2}
+%
+%
+\newcommand{\pub}[1]{\texttt{arXiv:\allowbreak 2612.02840v1\#\allowbreak #1}}
+%
+\setlength{\emergencystretch}{1.5em}
+
+\title{SchurMO: Technical Record of the Replication}
+\hypersetup{pdftitle={SchurMO: Technical Record of the Replication},
+  pdfauthor={I. Memming Park}}
+\author{I.~Memming Park\thanks{Written primarily by AI under human direction:
+GPT-6.1-Sol (drafted, revised, figures; independent accuracy and concision reviews);
+Claude Opus 5.5 (reviewed, figures, revised, drafted);
+GPT-6.3-Astra (reviewed only). 2026-12-30.}}
+\date{December 30, 2026; public edition released with
+SchurMOReplication.jl v0.2.1}
+
+\begin{document}
+\maketitle
+
+\noindent This record accompanies the report \nolinkurl{schurmo_core.pdf},
+\emph{SchurMO: Method, Interpretation, and Replication}.
+The report explains what SchurMO does, what our experiments show and how to
+use the implementation; this record holds the evidence behind it.
+It contains our operational extraction of the method and its searches,
+condensed reconstructions of the paper's proofs, our audits of the paper,
+and every numerical observation with its configuration and provenance.
+Sections, figures and equations numbered without an R prefix are in the report.
+This public edition omits the pointers to our working notes,
+experiment runners, independent checks and run outputs, which are not part of
+this release; test and check counts refer to our development repository, of
+whose tests the public repository carries a minimal subset; the package's code is at
+\url{https://github.com/memming/SchurMOReplication.jl}
+(\href{https://doi.org/10.5281/zenodo.25779125}{doi:10.5281/zenodo.25779125}).
+
+\noindent\textbf{Source and scope.}
+The paper~\cite{Lanine2026-sa} is cited through its arXiv version,
+arXiv:2612.02840v1, whose text matches the NeurIPS camera-ready; the authors' public responses are in its
+\href{https://openreview.net/forum?id=8gcHRPsjr5}{OpenReview discussion}.
+Each statement of the paper cites an anchor such as \pub{line=1089},
+line 1089 of the flattened TeX source (its
+\texttt{main.tex} expanded by \texttt{latexpand -{}-keep-comments}),
+or \pub{alg:bs}, a label of the authors.
+Where our earlier settings differ from the published ones (the greedy
+neighborhood, the BestSplit and Blockify losses, the BandSearch restart
+counts, the scoring matrix and the experimental protocols),
+Sections~\ref{sec:method}, \ref{sec:searches}, \ref{sec:limits}
+and~\ref{sec:sparsification} give the published rule and mark ours as
+earlier; our code implements the published rules, keeping the earlier ones selectable.
+The authors' code repository named in the camera-ready,
+\nolinkurl{github.com/caycogajiclab/SchurMO_paper}, is not public
+(HTTP 404, checked 25 December 2026),
+so every gap in the published text is filled with a default of ours
+(Table~\ref{tab:published-gaps}).
+The numerical observations in Section~\ref{sec:numerical-observations}
+use our earlier settings, except
+Sections~\ref{sec:published-optimizer} and~\ref{sec:published-comparison},
+which run the published protocols and compare them with the published
+results.
+Section~\ref{sec:sparsification} separately analyzes the hypothesis-free
+search that the authors proposed in their public response, its entrywise L1
+objective, and our implementation of it.
+The extraction covers Sections 2--3 and Appendices A, B, C, G and J, with
+condensed proofs, and the generators of Appendix D.
+Sections~\ref{sec:method} and~\ref{sec:searches} specify the objective and
+search procedures.
+Sections~\ref{sec:characterization}--\ref{sec:limits} explain the exact
+representation results, the incomplete complexity argument and the limits
+that affect implementation.
+Section~\ref{sec:numerical-observations} records our independent numerical
+work, and Section~\ref{sec:detailed-analysis} analyzes the sparsification
+results in detail.
+The published synthetic grids, including the noise and complex-spectrum
+sweeps and the modular-accuracy grid, are compared in
+Section~\ref{sec:published-comparison}; the RNN study remains unrun.
+
+\section{Objective and core optimizer}
+\label{sec:method}
+Section~\ref{C-sec:method} of the report states the authors' lower Schur
+convention, motif mask, exact and relaxed objectives
+\eqref{C-eq:exact} and \eqref{C-eq:relaxed}, and real Schur penalty
+\eqref{C-eq:real-penalty} (\pub{line=214}, \pub{line=264}, \pub{line=284}).
+This section gives our operational extraction of their core optimizer and
+their argument for searching over $SO(n)$.
+
+\begin{samepage}
+\paragraph{SchurMO (Appendices B and D).}
+The following is an operational extraction; the paper does not give a
+separate pseudocode block for the core optimizer.
+\begin{enumerate}[leftmargin=*,nosep]
+ \item Fix $A$, the motif mask, the Schur penalty, and $\lambda$.
+ \item Draw an independent initial $Q_0$ uniformly from $SO(n)$ for each
+ restart.
+ \item Minimize \eqref{C-eq:relaxed} by Riemannian conjugate gradient using
+ PyManopt, with automatic differentiation through the Autograd backend.
+ \item Retain the restart with the lowest final combined loss.
+ Return its basis, transformed matrix, and loss.
+\end{enumerate}
+\end{samepage}
+The published Table D1 (\pub{tab:chain\_hyp}) sets $\lambda=0.5$, a
+gradient norm stopping threshold of $10^{-8}$ and a step-size threshold of
+$10^{-10}$ (\pub{line=1362}), and runs 10 restarts of at most 50,000
+iterations in the scaling and noise experiments and 20 restarts of at most
+10,000 iterations in the complexity and $\ell_1$-weight experiments
+(\pub{line=1325}, \pub{line=1341}, \pub{line=1349}).
+Our 25-trial chain cohorts (Section~\ref{sec:numerical-observations}) used
+20 restarts of at most 10,000 iterations with the same $\lambda$ and
+thresholds; our exploratory chain run used five restarts.
+These are chain experiment settings, not universal method defaults.
+The paper supplies no convergence or global recovery theorem for SchurMO.
+For real spectra and $0<\lambda<1$, nonnegativity does imply that loss
+zero is equivalent to an exact lower-triangular form satisfying the motif.
+This elementary observation does not ensure that the optimizer finds it.
+
+\paragraph{Why $SO(n)$ suffices (the paper's Section 3.2, footnote 4).}
+If $Q\in O(n)$ has determinant $-1$, let
+$J=\diag(-1,1,\ldots,1)$ and $Q'=QJ$.
+Then $Q'\in SO(n)$ and its transformed matrix is $JTJ$.
+Every entry changes at most by a sign, so the squared masked penalties and
+the absolute-value penalty are unchanged.
+Thus the restriction preserves the attainable objective values, as the
+authors argue (\pub{line=320}).
+We add that the argument requires sign-invariant losses; it does not apply to
+the negativity penalty in their separate connectomics extension
+(Appendix F).
+
+\section{Motif searches around SchurMO}
+\label{sec:searches}
+
+The core optimizer takes a fixed motif mask.
+Discovering a bandwidth or a modular partition requires additional decisions
+about which masks to fit and when to accept them, and the authors give a
+search for each (\pub{line=397}, \pub{line=426}).
+Their BandSearch varies the bandwidth; their BestSplit compares candidate
+divisions into two groups, and their Blockify applies that split recursively.
+Their thresholds and search rules therefore affect the recovered structure
+as well as the quality of the individual fits.
+The section ends with the authors' greedy reordering baseline of Appendix C
+and the published generators and noise model
+(\cref{sec:published-generators}).
+
+\paragraph{BandSearch (Appendix B.1, Algorithm 1).}
+For $1\leq\beta\leq n-1$, the paper defines (\pub{sec:band\_search})
+\begin{equation}\label{eq:band}
+ M^\beta_{ij}=\begin{cases}1&i>j+\beta,\\0&\text{otherwise},\end{cases}
+ \qquad
+ \mathcal L^\beta(Q)=\lambda\mathcal L_{\mathrm{Schur}}(Q)
+ +(1-\lambda)\norm{M^\beta\odot(Q\trp AQ)}_F^2.
+\end{equation}
+The chain motif is $\beta=1$.
+At a tested width, \texttt{EvaluateWidth} runs
+\texttt{Num\_\allowbreak Restarts} SchurMO restarts and returns the best result.
+It marks that width successful when at least
+\texttt{Require\_\allowbreak Successes} restarts attain
+$\mathcal L^\beta(Q)\leq\mathrm{tol}$.
+Algorithm 1 proceeds as follows.
+\begin{enumerate}[leftmargin=*,nosep]
+ \item Initialize $\beta=\beta_{\min}$, $\beta_{\mathrm{lo}}=0$,
+ and no successful upper bound.
+ \item While $\beta\leq\beta_{\max}$, evaluate the width.
+ On success, store its best result, set $\beta_{\mathrm{hi}}=\beta$,
+ and exit the doubling loop.
+ On failure, set $\beta_{\mathrm{lo}}=\beta$ and double $\beta$.
+ \item If no upper bound was found, return failure.
+ Otherwise bisect the integer interval until its endpoints differ by one.
+ Replace the upper endpoint and stored result on success;
+ replace the lower endpoint on failure.
+ \item Return the stored matrix, basis, upper width, and loss.
+\end{enumerate}
+This reproduces the published search, including its failure behavior,
+which we deduce from the pseudocode.
+For example, with $\beta_{\max}=3$, the doubling phase tests widths 1 and 2
+and can return failure without testing 3.
+Also, monotonicity of the exact feasible problem does not make the
+finite-restart success indicator deterministic or monotone.
+These limitations prevent interpreting the returned width as a certified
+global minimum.
+The same initialization can also test widths below $\beta_{\min}$ when
+that lower limit exceeds one.
+Appendix B.1 specifies a loss threshold (\pub{line=956}), whereas the
+published Table D2 (\pub{line=1470}) specifies a motif score threshold
+$\tau=0.995$ without giving the conversion.
+For a nonzero matrix with real spectrum and equal weights, define the
+score as the squared Frobenius energy in the transformed matrix's diagonal
+and first $\beta$ subdiagonals divided by its total squared Frobenius energy.
+The matching loss threshold is
+$\tfrac12(1-\tau)\norm{A}_F^2$.
+This is a derived reconciliation, not an explicitly reported setting;
+we use it for published-protocol runs, where Table D2 sets $\lambda=0.5$
+(\pub{line=1478}).
+
+The published version keeps Algorithm~1 (\pub{alg:bandsearch})
+and changes its settings.
+Our earlier runs used five restarts at every tested width.
+The published experiments search $[\beta_{\min},\beta_{\max}]=[1,\lfloor n/2\rfloor]$
+(\pub{line=962}), require one success per width (\pub{line=1471}),
+and run two restarts per width while bracketing and five while bisecting
+(\pub{line=1469}).
+We deduce from Algorithm~1 that with $\beta_{\min}=1$ the doubling phase
+tests only powers of two,
+and bisection between a failed $2^{j-1}$ and a successful $2^j$ tests only
+widths strictly between them.
+The phase, and hence the restart count, is therefore a function of the width:
+two restarts at powers of two and five elsewhere.
+Doubling tests no width above $2^J$, the largest power of two not above
+$\beta_{\max}$, and bisection stays below the first successful power,
+so the search never tests a width above $2^J$ and cannot return one.
+For $n=10$, 25, 50, 75 and 100, the largest returnable width is
+4, 8, 16, 32 and 32.
+In particular, the ground-truth width 10 of the published width search
+(\pub{line=1466}) cannot be returned at $n=25$.
+
+\paragraph{BestSplit and Blockify (Appendix B.2, Algorithms 2--3).}
+For a split after index $k$, the paper's mask and split objective are
+\begin{equation}\label{eq:split}
+ L^k=\begin{bmatrix}
+ 0_{k\times k}&1_{k\times(n-k)}\\
+ 1_{(n-k)\times k}&0_{(n-k)\times(n-k)}
+ \end{bmatrix},
+ \qquad
+ \mathcal L_k(Q)=\norm{L^k\odot(Q\trp AQ)}_F^2.
+\end{equation}
+Here the rectangular $1$ blocks contain only ones.
+\texttt{BestSplit} sweeps the candidate indices
+\[
+k=\texttt{Min\_\allowbreak Block\_\allowbreak Size},\ldots,
+n-\texttt{Min\_\allowbreak Block\_\allowbreak Size},
+\]
+and runs multiple restarts at each.
+Our earlier implementation returned the cut whose best restart had the
+lowest split loss $\mathcal L_k$.
+The published \texttt{BestSplit} (\pub{alg:bs}) instead compares the
+size-normalized relative off-block loss of each cut's lowest-loss restart
+$B^\star$ (\pub{line=1089}),
+\begin{equation}\label{eq:split-normalized}
+ \mathrm{loss}^\star_k=\frac{n^2}{2k(n-k)}\,
+ \frac{\norm{L^k\odot B^\star}_F^2}{\norm{B^\star}_F^2}.
+\end{equation}
+We note that the mask $L^k$ has $2k(n-k)$ ones, so $\mathrm{loss}^\star_k$
+is the mean
+squared off-block entry divided by the mean squared entry;
+it equals one when the squared energy is spread evenly over the entries.
+Since $k(n-k)\leq n^2/4$, it is at least twice the off-block fraction
+$\norm{L^k\odot B^\star}_F^2/\norm{B^\star}_F^2$,
+with equality only at a balanced cut or at zero off-block energy.
+The raw comparison favors unbalanced cuts, whose masks have fewer entries;
+the normalized one compares off-block densities.
+Every basis gives $\norm{B^\star}_F=\norm{A}_F$, so within one cut the
+restart with the lowest $\mathcal L_k$ also has the lowest
+$\mathrm{loss}^\star_k$; only the comparison across cuts changes.
+Unlike the banded objective, this split objective directly penalizes both
+off-diagonal blocks; the individual modules are Schur-decomposed afterward.
+The published Table D3 (\pub{line=1592}) reports $\lambda=1$ for modular
+search,
+whereas the published main text states that it uses $\lambda=0.5$
+throughout (\pub{line=301}), although its Figure 3E also shows
+$\lambda=0.9$ (\pub{line=342}).
+Substitution into the general combined objective would remove the motif
+term; Algorithms 2--3 instead use the split loss shown here.
+The relationship between those conventions is unspecified.
+For fits with the true blocks given, our primary reading follows
+\texttt{Blockify} with fixed cuts:
+a split-loss fit ($\lambda=0$) against the off-block mask of all $K$ blocks,
+then a real Schur decomposition within each block.
+A fit at $\lambda=0.5$ with the lower off-block mask and the real penalty is
+reported beside it as a check (G1--G2 in Table~\ref{tab:published-gaps}).
+\texttt{Blockify} on a current $m\times m$ matrix proceeds as follows.
+\begin{enumerate}[leftmargin=*,nosep]
+ \item Stop if the depth limit is reached or $m$ is too small:
+ $m<2\,\texttt{Min\_\allowbreak Block\_\allowbreak Size}$ in the published
+ version (\pub{line=1138}), and
+ $m<2\,\texttt{Min\_\allowbreak Block\_\allowbreak Size}+1$ in our earlier
+ implementation.
+ \item Obtain $(B,Q_B,k^\star,\mathrm{loss})$ from \texttt{BestSplit}.
+ Stop if $\mathrm{loss}^\star_{k^\star}\geq\mathrm{tol}$ in the published
+ version (\pub{line=1149}); our earlier implementation stopped if
+ $\mathrm{loss}/\norm{B}_F^2\geq\mathrm{tol}$, where loss is the split loss
+ $\mathcal L_{k^\star}$.
+ \item Recursively apply \texttt{Blockify} to the two diagonal blocks of $B$,
+ obtaining bases $Q_{B_1}$ and $Q_{B_2}$.
+ \item Set the combined basis and recompute the full transformed input:
+\end{enumerate}
+\begin{equation}\label{eq:block-compose}
+ Q_{\mathrm{total}}=Q_B\diag(Q_{B_1},Q_{B_2}),\qquad
+ B_{\mathrm{total}}=Q_{\mathrm{total}}\trp A Q_{\mathrm{total}}.
+\end{equation}
+Offset the second child's split indices by $k^\star$ and merge the indices.
+Finally apply a real Schur decomposition independently within each
+recovered diagonal block and compose those bases with $Q_{\mathrm{total}}$.
+The published version writes the final matrix as approximately
+block-diagonal (\pub{line=1189}); exact block-diagonality would require
+exactly zero inter-module residuals, which acceptance at positive tolerance
+alone does not imply.
+The extraction retains the full-matrix recomputation in
+\eqref{eq:block-compose}; it does not authorize dropping residual entries.
+Under both stopping rules the split test is undefined for a zero input
+matrix; our implementation stops \texttt{Blockify} at a zero-energy node.
+Our earlier stopping rule also excluded $m=2\,\texttt{Min\_Block\_Size}$,
+although that size permits one candidate split in \texttt{BestSplit};
+the published rule admits it.
+
+The published Table D3 sets $\mathrm{tol}=0.04$ on the normalized scale
+(\pub{line=1591}), maximum depth 10, minimum block size 5 and 20 restarts
+per cut (\pub{line=1588}).
+The published main text states a necessary condition for acceptance:
+a split is accepted only if the motif score against the block-diagonal mask
+is within $\tau$ of one (\pub{line=430}), that is, if the off-block fraction
+is at most $\tau$.
+In our analysis, Algorithm~3 is stricter, which does not contradict a
+necessary condition.
+On the same matrix, $\mathrm{loss}^\star$ is at least twice that fraction,
+so Algorithm~3's test implies the main-text condition at the same $\tau$.
+The condition is not sufficient, as our example shows:
+a balanced cut with off-block fraction 0.03 has score 0.97 and
+$\mathrm{loss}^\star=0.06$, so at $\tau=0.04$ it meets the condition and
+fails Algorithm~3.
+The implication needs the same matrix, but the main text's motif score uses
+the noise-free matrix (\pub{line=358}), whereas \texttt{Blockify} sees only
+the observed one.
+In our example, if the noise exactly cancels the single off-block entry of
+$A_0=I_{10}+e_6e_5\trp$, Algorithm~3 sees zero loss at the identity basis
+and the balanced cut, while the noise-free score is $10/11<0.96$.
+We apply Algorithm~3 to the observed matrix, the only one \texttt{Blockify}
+has (our choice), and evaluate the main-text condition as a check.
+
+\paragraph{Greedy Schur reordering (Appendix C).}
+The greedy baseline minimizes the motif loss $\norm{M\odot T}_F^2$ over the
+orders of the diagonal blocks of a real Schur form $T$,
+reordering with LAPACK's \texttt{dtrexc} (\pub{line=1199}).
+Each sweep scores every order in the neighborhood $\mathcal N(\pi)$ of the
+current order $\pi$, moves to the best one if it strictly lowers the loss,
+and the search stops after a sweep without improvement.
+For a spectrum with complex pairs (Algorithm~5), the orders are permutations
+of the $m$ diagonal blocks, and \texttt{OptimizeTheta}, a grid search over the
+rotation angle $\theta\in[0,\pi)$ of each $2\times2$ block,
+is applied to the initial factor before the first sweep and to every
+candidate reordering (\pub{line=1248}, \pub{line=1255});
+Algorithm~4 for real spectra has no such step.
+In our earlier implementation, $\mathcal N(\pi)$ held the orders that
+differ from $\pi$ by an adjacent transposition, each reached with one
+\texttt{dtrexc} call: $m-1$ candidates per sweep.
+In the published version, $\mathcal N(\pi)$ holds the orders that differ
+from $\pi$ by a transposition of any two blocks, each reached with two
+\texttt{dtrexc} calls (\pub{line=1209}, \pub{line=1214}),
+as in the main text (\pub{line=371}): $m(m-1)/2$ candidates per sweep.
+Our implementation makes each transposition with two moves:
+to exchange the blocks at diagonal positions $a<b$, it moves the block at $b$
+to $a$, which shifts the blocks at $a,\ldots,b-1$ one position along;
+then moves the original block at $a$, now at $a+1$, to $b$.
+For $b=a+1$ the second move is empty.
+The published algorithm draws the initial order at random
+(\pub{line=1223}), carries the basis with each accepted factor
+(\pub{line=1228}), and runs as many restarts as SchurMO
+(\pub{line=1367}).
+The angle grid, the order in which $\mathcal N(\pi)$ is enumerated,
+which matters only for exact ties, and any cap on the number of sweeps
+remain unstated; our runs use 16 grid angles, at most 100 outer sweeps
+and 10 angular passes, and enumerate the swaps in a fixed order.
+
+\subsection{Published generators and noise model}
+\label{sec:published-generators}
+
+Appendix D of the published version generates the chain, band and modular
+inputs as
+\begin{equation}\label{eq:published-noise}
+ A=A_0+E,\qquad A_0=QT_{\mathrm{true}}Q\trp,\qquad
+ E_{ij}\overset{\mathrm{iid}}{\sim}\mathcal N(0,\sigma^2),\qquad
+ \sigma^2=\frac{\var\bigl((A_0)_{ij}\bigr)}{\mathrm{SNR}},
+\end{equation}
+where $Q$ is the orthogonal factor of the QR decomposition of an
+$n\times n$ standard Gaussian matrix;
+noise levels are reported as $1/\sqrt{\mathrm{SNR}}$
+(\pub{line=1316}, \pub{line=1317}).
+The band and modular generators use the same basis and noise
+(\pub{line=1433}, \pub{line=1551}).
+Every ground truth $T_{\mathrm{true}}$ is quasi-lower-triangular;
+$\mathcal U(a,b)$ denotes the uniform distribution on $[a,b]$.
+\begin{itemize}[leftmargin=*,nosep]
+ \item \emph{Chain.}
+ Diagonal blocks are $1\times1$ blocks $\lambda\sim\mathcal U(-1.5,0.5)$
+ or $2\times2$ blocks
+ $\bigl[\begin{smallmatrix}a&-b\\b&a\end{smallmatrix}\bigr]$
+ with $a\sim\mathcal U(-1.5,0.5)$ and $b\sim\mathcal U(0.5,1.5)$
+ (\pub{line=1300}, \pub{line=1310}).
+ Between consecutive blocks, one coupling $T_{s,e}\sim\mathcal U(0.5,1.5)$
+ joins the first row $s$ of the downstream block to the last row $e$ of the
+ upstream block, and all other entries vanish (\pub{line=1314}).
+ Each matrix has the prescribed ratio of complex to all eigenvalues,
+ with the block types in random order (\pub{line=1323}).
+ \item \emph{Band.}
+ $T_{ii}\sim\mathcal U(-1.5,0.5)$ and $T_{i+k,i}\sim\mathcal U(0.5,1.5)$
+ for $k=1,\ldots,\beta$, and all other entries vanish (\pub{line=1429}).
+ \item \emph{Modular.}
+ $K$ quasi-lower-triangular diagonal blocks,
+ each with $1\times1$ and $2\times2$ blocks placed as in the chain case;
+ the $2\times2$ blocks have $a,b\sim\mathcal N(0,1)$,
+ and all other nonzero entries are $\mathcal N(0,1)$
+ (\pub{line=1549}, \pub{line=1550}).
+ Block sizes and the complex ratio are unstated (G3).
+\end{itemize}
+The negative controls of Figure 3E and Appendix D.4 instead apply chain
+SchurMO to random Gaussian matrices with no planted structure
+(\pub{line=342}, \pub{line=1632}; G12).
+Our earlier runs drew Haar bases on $SO(n)$ and set noise by an absolute
+standard deviation.
+The published text states neither a Haar draw nor $SO(n)$ and gives no sign
+convention for the QR factor.
+
+The basis matters because the entry variance in \eqref{eq:published-noise}
+is not invariant under orthogonal similarity:
+\[
+ \var\bigl((A_0)_{ij}\bigr)=\frac{\norm{A_0}_F^2}{n^2}
+ -\Bigl(\frac{\ones\trp A_0\ones}{n^2}\Bigr)^2,
+\]
+and only the first term is invariant.
+For example, the chain
+$\bigl[\begin{smallmatrix}-1/2&0\\1&-1\end{smallmatrix}\bigr]$
+has entry mean $-1/8$ and variance $35/64$, whereas its rotation by
+90 degrees,
+$\bigl[\begin{smallmatrix}-1&-1\\0&-1/2\end{smallmatrix}\bigr]$,
+has entry mean $-5/8$ and variance $11/64$.
+On average over the chain generator the second term is small and decreases
+with $n$ (an inference from the generating distributions),
+but individual matrices can differ more.
+The published text specifies neither a sign normalization of the QR factor
+nor the variance convention (\pub{line=1316}); we use the QR factor without
+sign normalization and the population variance over the $n^2$ entries of each
+$A_0$ (G10).
+
+The published main text scores a fitted basis $\hat Q$ on the noise-free
+matrix, $\mathrm{MS}=\norm{\mathbf 1[T_{\mathrm{true}}]\odot\hat T_0}_F^2/
+\norm{\hat T_0}_F^2$ with $\hat T_0=\hat Q\trp A_0\hat Q$ (\pub{line=358}),
+whereas its Appendix D.1 describes a score whose denominator equals
+$\norm{A}_F^2$ (\pub{line=1380}), a score of the observed matrix.
+The two agree without noise.
+Under noise we record both, compare with published values through the
+noise-free score, and fit and select with $A$ alone.
+The scaling and noise experiments of Tables D1--D3 use seven noise levels,
+printed as 0, 0.01, 0.032, 0.1, 0.22, 0.32 and 0.45 (\pub{line=1338}),
+as does the chain noise-robustness description of Appendix D.1
+(\pub{line=1388}).
+The band and modular noise-robustness experiments use
+``13 levels in $[0,\; 0.45]$'' (\pub{line=1460}, \pub{line=1575})
+without listing them (G4, G24).
+A complex ratio of one is impossible at odd $n$, and no rounding rule is
+given for other ratios (G8).
+
+Table~\ref{tab:published-gaps} lists every gap we found in the published
+protocols with the default we use.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Gaps in the published protocols and our defaults.
+The authors' code is not available, so each default is our choice.}
+\label{tab:published-gaps}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.36\textwidth}>{\raggedright\arraybackslash}p{0.54\textwidth}@{}}
+\toprule
+ID & Gap & Our default \\
+\midrule
+G1 & Modular $\lambda$: Table D3 gives 1, which removes the mask from the
+combined objective; the main text uses 0.5 &
+True blocks given: split-loss fit ($\lambda=0$) against the off-block mask
+of all blocks, then a real Schur step within each block.
+Check: $\lambda=0.5$, lower off-block mask, real penalty \\
+G2 & Mask when the true blocks are given & As G1 \\
+G3 & Modular block sizes, complex ratio, $1\times1$ entries &
+Uniformly random composition of $n$ into $K$ blocks of size at least
+$\min(5,\lfloor n/K\rfloor)$; ratio 0; $1\times1$ and strictly lower
+within-block entries $\mathcal N(0,1)$ \\
+G4 & The 13 noise levels in $[0,0.45]$ &
+Digitized from Figures D5 and 5D--E: $1/\mathrm{SNR}\in\{0$, 0.005, 0.01,
+0.015, 0.02, 0.025, 0.03, 0.04, 0.05, 0.075, 0.1, 0.15, $0.2\}$ \\
+G5 & Size $n$ of Figure 5D & $n=25$ and 50, separately and pooled \\
+G6 & Tolerance grid of Figure 5E & $\tau=0.01,0.02,\ldots,0.06$,
+by pruning full split trees \\
+G7 & Cutting the split tree at the true $K$ &
+Best first: accept splits in increasing $\mathrm{loss}^\star$, each after
+its parent, until $K$ blocks \\
+G8 & Complex-ratio rounding; ratio 1 at odd $n$ &
+$\lfloor rn/2\rfloor$ blocks of size $2\times2$ \\
+G9 & Place of the $\ell_1$ weight relative to $\lambda$ &
+Inside $\lambda\mathcal L_{\mathrm{Schur}}$ \\
+G10 & Basis and $\var((A_0)_{ij})$ &
+Gaussian QR factor without sign normalization; population variance over
+the $n^2$ entries \\
+G11 & Matrices per noise level &
+$T_{\mathrm{true}}$ and $Q$ shared across levels; independent $E$ per level \\
+G12 & Gaussian negative control: entries, penalty, support, count &
+$\mathcal N(0,1)$ entries; real penalty; diagonal and first subdiagonal;
+25 matrices \\
+G13 & Restarts for Figures 3E and D13 & 10 \\
+G14 & Aggregation of the Figure 4C bars &
+Mean and median over successful searches, with the success count and the
+recovery rate \\
+G15 & Step-size threshold of Table D3 & $10^{-10}$, as in Tables D1--D2 \\
+G16 & AUC relative to known $K$ &
+Trapezoid area over the 13 levels divided by the known-$K$ area \\
+G17 & Figures D8 and D12 are examples & Qualitative comparison only \\
+G18 & Figure K1D--G: motifs, the ten naive-basis restarts, the two
+stopping settings &
+Chain, band $\beta=4$, modular $K=3$.
+Start 1: the naive Schur basis $Q_N$, last column negated if
+$\det Q_N<0$; starts 2--10: $Q_N\exp(0.1S_r)$, $S_r$ skew-symmetric with
+independent $\mathcal N(0,1/n)$ entries above the diagonal, seeded per
+restart.
+Stopping: 5,000 and 500 iterations with (gradient, step) tolerances
+$(10^{-5},10^{-6})$ and $(10^{-3},10^{-4})$ \\
+G19 & Authors' code repository & Not public (HTTP 404, 25 December 2026) \\
+G20 & Block-size accuracy and block order &
+Correct number of blocks and equal multisets of sizes \\
+G21 & Statistic of Figure D7 &
+Power-of-two width sweep up to $\min(16,\lfloor n/2\rfloor)$, 2 starts
+each;
+median (IQR) true-support score per width, candidate-band score beside it \\
+G22 & Published sample-count exceptions &
+First $N$ matrices by index at the published count; all-matrix value beside
+it \\
+G23 & Caps on greedy sweeps and BandSearch fits &
+No time caps; published or declared iteration and sweep caps,
+every cap stop counted \\
+G24 & Printed values of the seven-level grid &
+$1/\mathrm{SNR}\in\{0,10^{-4},10^{-3},0.01,0.05,0.1,0.2\}$ \\
+G25 & Optimizer treatment of the nonsmooth superdiagonal term of the
+complex-chain fit & Exact absolute value with the subgradient
+$\operatorname{sign}(0)=0$, weight inside $\lambda L_{\mathrm{Schur}}$ (G9);
+in our check on 15 noise-free matrices under the reconstructed optimizer,
+every restart stopped early on the step-size threshold, uncertified; reported
+as an open gap, not tuned \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{What the Schur representation can identify}
+\label{sec:characterization}
+
+Section~\ref{C-sec:characterization} of the report summarizes what an exact
+Schur basis identifies and illustrates the remaining coordinate choices in
+Figure~\ref{C-fig:identifiability}.
+This section states the paper's theorems and reconstructs their proofs.
+
+\paragraph{Upper convention for the proofs.}
+Appendices A and G use \emph{upper} quasi-triangular Schur forms.
+This section and \cref{sec:complexity} retain that convention.
+To convert an upper Schur form to the lower convention, reverse both
+matrix index orders and reverse the basis column order.
+Transposing the Schur factor alone does not perform this conversion.
+Write $\ker B$ for the nullspace of a matrix $B$.
+Following the authors (\pub{line=664}), two Schur forms satisfy
+$T\sim\widetilde T$ when their diagonal eigenvalue blocks have the same
+ordering.
+The $2\times2$ blocks here are arbitrary real blocks with nonreal conjugate
+eigenvalues; an additional canonical within-block normalization is not imposed.
+
+\begin{theorem}[Theorem A.4 of the paper, \pub{thm:schur\_invar}]\label{theorem:simple}
+Let $A\in\reals^{n\times n}$ have $n$ distinct eigenvalues, and let
+$T,\widetilde T$ be real Schur forms of $A$.
+Then $T\sim\widetilde T$ if and only if
+\begin{equation}\label{eq:block-freedom}
+ T=Q\widetilde TQ\trp,\qquad
+ Q=\diag(D_1,\ldots,D_m),\qquad D_i\in O(k_i),
+ \qquad k_i\in\{1,2\},
+\end{equation}
+where $k_i$ is the size of the corresponding eigenvalue block.
+\end{theorem}
+
+\begin{proof}[Our condensed reconstruction of the paper's proof]
+The stated block structure preserves the ordered diagonal block spectra
+under orthogonal similarity, proving the reverse implication.
+For the forward direction, the two forms are orthogonally similar;
+choose $Q\in O(n)$ with $TQ=Q\widetilde T$.
+Use strong induction on dimension, removing the first block at each step.
+The $n=1$ case is immediate.
+
+If the first block is a scalar $\lambda$, the first column $q_1$ of $Q$
+satisfies $Tq_1=\lambda q_1$.
+The first coordinate vector $e_1$ is also a $\lambda$-eigenvector.
+Because $\lambda$ is simple, $q_1=\pm e_1$.
+Orthogonality forces the remainder of the first row and column to vanish,
+leaving an orthogonal similarity between the trailing Schur forms.
+Apply the induction hypothesis to them.
+
+Let $B_1$ denote the leading block and $T'$ the trailing submatrix of $T$.
+If $B_1$ has spectrum $a\pm ib$ with $b>0$, set
+$E=\operatorname{span}\{e_1,e_2\}$ and $f(t)=(t-a)^2+b^2$.
+Polynomial evaluation preserves block triangularity, and the
+Cayley--Hamilton identity gives $f(B_1)=0$ for the leading block.
+No trailing eigenvalue is a root of $f$, so $f(T')$ is invertible.
+Indeed, polynomial spectral mapping makes its eigenvalues nonzero.
+Consequently,
+\begin{equation}\label{eq:kernel}
+ f(T)=\begin{bmatrix}0&*\\0&f(T')\end{bmatrix},
+ \qquad \ker f(T)=\ker f(\widetilde T)=E.
+\end{equation}
+Polynomial evaluation also respects similarity, so
+\begin{equation}\label{eq:kernel-map}
+ f(T)=Qf(\widetilde T)Q\trp,
+ \qquad \ker f(T)=Q\bigl(\ker f(\widetilde T)\bigr).
+\end{equation}
+Thus $Q(E)=E$.
+Since $Q$ is orthogonal, $E^\perp$ is invariant as well.
+It follows that $Q=\diag(D_1,Q')$ with $D_1\in O(2)$ and
+$Q'\in O(n-2)$.
+Apply induction to the trailing forms; if there is no trailing block,
+the argument is complete.
+\end{proof}
+
+\paragraph{Consequences (Section 2.2 and Appendix G).}
+For distinct real eigenvalues, each fixed ordering leaves only mode sign
+flips, which do not change a squared masked objective.
+The exact problem therefore reduces to a search over eigenvalue permutations.
+This also uses the standard existence of a Schur form for every ordering,
+which the paper invokes rather than proves.
+With complex pairs, $O(2)$ transformations within each pair can change
+individual off-diagonal entries without changing the ordered block spectra.
+A search restricted to discrete block reorderings need not optimize that
+continuous freedom.
+
+\begin{theorem}[Theorem A.5 of the paper, \pub{line=825}]\label{theorem:semisimple}
+Let $A$ be real and semisimple, meaning diagonalizable over $\complex$.
+Suppose repeated copies of each real eigenvalue or conjugate pair occupy
+one contiguous group in both Schur forms.
+Then $T\sim\widetilde T$ if and only if a block-diagonal orthogonal $Q$
+satisfies the similarity relation in \eqref{eq:block-freedom}, replacing
+its size restriction by the full dimension of each contiguous group:
+the multiplicity for a real eigenvalue, and twice the multiplicity for
+a nonreal conjugate pair.
+\end{theorem}
+
+\begin{proof}[Our expanded reconstruction of the paper's proof sketch]
+For a real group use $f(t)=t-\lambda$; for a complex group use
+$f(t)=(t-a)^2+b^2$.
+Semisimplicity implies that $f$ annihilates the leading grouped block.
+To fill in the paper's sketch: that block represents restriction to an
+invariant subspace, and a restriction of a diagonalizable map is
+diagonalizable.
+Its spectrum is the selected real eigenvalue or conjugate pair, so its
+minimal polynomial divides $f$.
+Contiguity places every remaining copy of those eigenvalues in that group,
+so $f$ is nonzero on the trailing spectrum.
+The kernel in \eqref{eq:kernel} is now the entire leading coordinate group.
+The similarity identity \eqref{eq:kernel-map}, orthogonality, and induction
+give the result exactly as before.
+Conversely, the claimed block-diagonal similarity preserves group order.
+\end{proof}
+
+This theorem relates two \emph{given Schur forms}.
+The following qualification and example are ours.
+For a repeated real eigenvalue, the semisimple grouped block is scalar,
+so arbitrary within-group orthogonal rotations preserve its Schur form.
+For a repeated complex pair, membership in the grouped orthogonal group
+is only a necessary condition for an admissible change of Schur basis.
+For example, two copies of the quarter-turn rotation matrix form a semisimple
+$4\times4$ Schur form with eigenvalues $\pm i$, each repeated twice.
+Rotating coordinates 1 and 3 can create a nonzero $(4,1)$ entry,
+outside every admissible upper $1\times1$/$2\times2$ block pattern.
+Thus arbitrary grouped rotations do not parameterize that Schur class.
+The paper's phrase equating semisimplicity with the absence of degenerate
+eigenvalues is imprecise; repeated eigenvalues may be semisimple.
+
+\section{The perturbative complexity argument}
+\label{sec:complexity}
+
+Appendix G (\pub{sec:appendix-NPhard}) restricts the exact Schur ordering problem to
+distinct real eigenvalues and uses upper-triangular forms.
+G.1 conjectures NP-hardness; G.8 conjectures a uniform perturbation bound
+intended to complete that argument.
+Neither is proved.
+
+\begin{lemma}[Lemma G.5 of the paper, \pub{lem:analytic\_schur}]\label{lemma:analytic}
+Suppose $A(\varepsilon)$ is real analytic near zero and $A(0)$ has
+distinct real eigenvalues.
+For every eigenvalue ordering $\pi$ there are real-analytic orthogonal
+bases $Q_\pi(\varepsilon)$ and upper-triangular forms
+$T_\pi(\varepsilon)$ on a common sufficiently small interval such that
+\begin{equation}\label{eq:analytic-schur}
+ A(\varepsilon)=Q_\pi(\varepsilon)T_\pi(\varepsilon)
+ Q_\pi(\varepsilon)\trp.
+\end{equation}
+The diagonal follows the locally continued eigenvalue labels in order $\pi$.
+\end{lemma}
+
+\begin{proof}[Our condensed reconstruction of the paper's proof]
+A simple real eigenvalue and a corresponding nonzero eigenvector have
+real-analytic local continuations (the paper's Proposition G.4).
+As an additional justification of ours, apply the
+analytic implicit function theorem to
+the eigenvalue equation with a fixed linear eigenvector normalization;
+the simple-eigenvalue condition makes its bordered Jacobian invertible.
+Normalize this vector to unit length.
+Complete its value at zero to an orthonormal basis and apply Gram--Schmidt
+using those fixed remaining vectors.
+All Gram--Schmidt denominators are nonzero at zero and hence remain
+nonzero on a sufficiently small interval.
+The resulting basis $U(\varepsilon)$ is analytic and orthogonal, and
+isolates the chosen first eigenvalue in an upper block-triangular form.
+The trailing $(n-1)\times(n-1)$ block remains analytic with distinct
+real eigenvalues.
+Induct on it and compose $U$ with its analytic orthogonal basis.
+Finally take the minimum of the finitely many positive interval radii
+over all permutations to obtain a common interval.
+\end{proof}
+
+\begin{lemma}[Lemma G.6 of the paper, \pub{lem:pert\_t\_entries}]\label{lemma:expansion}
+For a simple undirected graph $G$ with vertices $1,\ldots,n$, define
+\begin{equation}\label{eq:graph-family}
+ (S_G)_{ij}=\begin{cases}
+ 1&i<j\text{ and }ij\in E,\\
+ -1&j<i\text{ and }ij\in E,\\
+ 0&\text{otherwise},
+ \end{cases}
+ \qquad
+ A_G(\varepsilon)=\Delta+\varepsilon S_G,
+ \quad\Delta=\diag(1,\ldots,n).
+\end{equation}
+For sufficiently small $\varepsilon$ and every permutation $\pi$, there
+exists an upper Schur form with
+\begin{equation}\label{eq:entry-expansion}
+ (T_\pi(\varepsilon))_{ij}=\begin{cases}
+ \pi(i)+O(\varepsilon^2)&i=j,\\
+ 2\varepsilon(S_G)_{\pi(i),\pi(j)}+O(\varepsilon^2)&i<j.
+ \end{cases}
+\end{equation}
+\end{lemma}
+
+\begin{proof}[Our condensed reconstruction of the paper's proof]
+Write $S=S_G$.
+Because $A(\varepsilon)\trp=A(-\varepsilon)$, its spectrum is unchanged
+by changing the sign of $\varepsilon$.
+Distinctness at zero identifies each continued eigenvalue uniquely,
+so each eigenvalue branch is even.
+This proves the diagonal expansion.
+At zero, the simple diagonal matrix $\Delta$ has a signed permutation as
+its ordered orthogonal Schur basis.
+By Lemma~\ref{lemma:analytic}, choose those signs so that
+$Q_\pi(0)=P_\pi$, where $P_\pi e_i=e_{\pi(i)}$.
+Orthogonality makes the first-order basis perturbation skew-symmetric:
+\begin{equation}\label{eq:q-expansion}
+ Q_\pi(\varepsilon)=P_\pi(I+\varepsilon R)+O(\varepsilon^2),
+ \qquad R\trp=-R.
+\end{equation}
+Substituting into the similarity transform gives
+\begin{equation}\label{eq:t-expansion}
+ T_\pi(\varepsilon)=\Delta_\pi+
+ \varepsilon\bigl(P_\pi\trp SP_\pi+\Delta_\pi R-R\Delta_\pi\bigr)
+ +O(\varepsilon^2),\quad
+ \Delta_\pi=P_\pi\trp\Delta P_\pi.
+\end{equation}
+The $(j,i)$ coefficient must vanish for $i<j$, yielding
+\begin{equation}\label{eq:r-coefficient}
+ R_{ji}=\frac{S_{\pi(j),\pi(i)}}{\pi(i)-\pi(j)}.
+\end{equation}
+Using the skew symmetry of $S$ and $R$ in the corresponding $(i,j)$
+coefficient gives $2S_{\pi(i),\pi(j)}$, proving the claim.
+\end{proof}
+
+The paper's Proposition G.7 is \pub{prop:leading-order-reduction}.
+
+\begin{proposition}[Proposition G.7 of the paper]\label{prop:bisection}
+For $n=2m$, let $J_m$ be the all-ones matrix and set
+\begin{equation}\label{eq:bisection}
+ M=\begin{bmatrix}0_m&J_m\\0_m&0_m\end{bmatrix},\qquad
+ \Phi(\pi)=\sum_{i<j}M_{ij}S_{\pi(i),\pi(j)}^2.
+\end{equation}
+Then the Schur objective has the expansion
+\begin{equation}\label{eq:cut-expansion}
+ \mathcal L_M(T_\pi(\varepsilon))
+ =4\varepsilon^2\Phi(\pi)+O(\varepsilon^3).
+\end{equation}
+The coefficient $\Phi(\pi)$ counts crossing edges for the balanced partition
+whose first part contains the first $m$ vertices in the ordering $\pi$.
+\end{proposition}
+
+\begin{proof}[Our reconstruction of the paper's proof]
+The mask selects precisely the upper-right $m\times m$ block.
+Square the selected entries from Lemma~\ref{lemma:expansion} and sum them.
+Because the mask is binary, its square is itself.
+Each squared skew-adjacency entry is one exactly when the corresponding
+graph edge exists; each crossing edge occurs once in the selected block.
+This gives both claims.
+\end{proof}
+
+\paragraph{What remains unproved (Conjectures G.1 and G.8).}
+For each fixed graph, finitely many permutations allow a sufficiently
+small perturbation to preserve all strict leading-order comparisons.
+A polynomial reduction additionally needs a uniform, quantitatively
+controlled perturbation with polynomial encoding length as $n$ varies.
+The paper leaves a $1/\operatorname{poly}(n)$ bound controlling the
+higher-order terms open.
+Thus Proposition~\ref{prop:bisection} is evidence for NP-hardness,
+not a proof of it.
+When $\Phi(\pi)=0$, the quadratic coefficient vanishes;
+the paper's description as the ``leading nonzero term'' needs this qualification.
+The reduction uses a bisection mask; it does not establish hardness for
+the special chain or band masks.
+
+\section{Mathematical limits relevant to implementation}
+\label{sec:limits}
+
+\begin{enumerate}[leftmargin=*,itemsep=3pt]
+ \item \textbf{Finite penalties give approximate forms.}
+ Orthogonal similarity preserves the spectrum and matrix geometry,
+ but minimizing \eqref{C-eq:relaxed} at finite penalty weight does not impose
+ exact triangularity or certify the optimum of \eqref{C-eq:exact}.
+ \item \textbf{The complex penalty is nonsmooth and incomplete as a constraint.}
+ The $\ell_1$ term is nonsmooth when a first-superdiagonal entry is zero.
+ Sparsity on that diagonal also does not enforce non-overlapping $2\times2$
+ blocks: a $3\times3$ tridiagonal pattern can have both adjacent
+ superdiagonal entries nonzero.
+ The paper supplies no theorem turning this penalty into an exact
+ real-Schur constraint.
+ \item \textbf{Real-block theory has hypotheses.}
+ Theorem A.4 requires a simple spectrum.
+ Theorem A.5 uses semisimplicity and contiguous repeated-eigenvalue groups;
+ it does not cover arbitrary defective matrices.
+ \item \textbf{Implementation choices remain open.}
+ The published version names PyManopt 2.2.1 and a step-size threshold of
+ $10^{-10}$ (\pub{line=1287}, \pub{line=1362}) and leaves the
+ conjugate-gradient variant, line search, transport and retraction settings,
+ and the treatment of the nonsmooth complex penalty unstated.
+ We take PyManopt 2.2.1's defaults as our reconstruction of the published
+ optimizer and port its
+ line searches and transport (Section~\ref{sec:published-optimizer});
+ the earlier explicit Julia profile, kept as a solver sensitivity, is
+ recorded in Section~\ref{sec:numerical-observations}.
+ Whether the authors changed any default remains unknown.
+\end{enumerate}
+
+\paragraph{Independent audit of the complex penalty.}
+The following counterexample arose in a review of our extraction; we
+reproduce it independently.
+Give the stated first-superdiagonal $\ell_1$ term any positive coefficient
+$w$, with the literal unweighted reading corresponding to $w=1$.
+Take the input $A=T_\star$, with true basis $I$, and the skew-symmetric
+direction below:
+\begin{equation}\label{eq:complex-audit}
+ T_\star=\begin{bmatrix}r&0&0\\c&a&-b\\0&b&a\end{bmatrix},\qquad
+ K=\begin{bmatrix}0&0&1\\0&0&0\\-1&0&0\end{bmatrix},\qquad
+ Q(t)=\exp(tK),\quad c>b>0.
+\end{equation}
+The transformed matrix is $T(t)=Q(t)\trp T_\star Q(t)$.
+At $Q(0)=I$, its two first-superdiagonal entries change from zero and
+$-b$ to $-bt+O(t^2)$ and $-b+ct+O(t^2)$.
+Their absolute values therefore have right derivative $b-c$ in total.
+The squared penalties have zero first derivative because their penalized
+entries vanish at $t=0$.
+Hence the right directional derivative of the combined loss is
+\begin{equation}\label{eq:complex-descent}
+ D_+\mathcal L(I)[K]=\lambda w(b-c)<0
+ \qquad (\lambda>0).
+\end{equation}
+For $r=0.2$, $a=-0.5$, $b=0.6$, $c=1.2$, $\lambda=0.5$, and $w=1$,
+the derivative is $-0.30$.
+Thus even an exact generating motif need not be a local minimizer of
+the complex penalty described in the paper.
+This is an audit result, not a theorem claimed by the paper.
+
+The complex Schur penalty also cannot vanish for a matrix with a nonreal
+eigenvalue when $w>0$: zero would force every upper-triangular entry to
+vanish, making the transformed matrix real triangular with real spectrum.
+Its mixed $\ell_1$ and squared $\ell_2$ terms also scale differently with
+$A$, so changing matrix scale can change the objective's minimizers.
+
+\paragraph{Errata and gaps in the paper, retained explicitly.}
+In the A.4 kernel argument (\pub{line=793}), an inclusion in the text
+repeats $T$ where the second occurrence should be $\widetilde T$;
+\eqref{eq:kernel-map} gives the intended relation.
+In G.5 (\pub{line=1994}), the trailing row and matrix are assigned dimensions
+$1\times n$ and $n\times n$, instead of $1\times(n-1)$ and
+$(n-1)\times(n-1)$.
+The semisimplicity gloss, search boundaries, and incompatible
+threshold/weight conventions are flagged at their use above.
+The published version is also inconsistent with itself in three places,
+each flagged at its use:
+Table D3's $\lambda$ against the main text (\cref{sec:searches}),
+the noise-free motif score against Appendix D.1
+(\cref{sec:published-generators}),
+and the planted start of the Appendix J control
+(\cref{sec:published-hypothesis-free}).
+These comments identify issues in the paper rather than authorize changes to
+the method's equations.
+
+\paragraph{Implementation language decision.}
+A real-penalty Julia core and the naive Schur baseline are implemented using
+Manopt.jl and Manifolds.jl, with existing MATLAB routines retained as
+numerical references.
+Independent Autograd/PyManopt comparisons check the loss and gradients;
+matching the paper's optimizer trajectories remains a separate task.
+
+\paragraph{Checks accompanying this extraction.}
+An independent script checks 16
+orthogonal-similarity cases, 16 polynomial-kernel cases, and 1,540
+graph-and-ordering perturbation cases, including every graph on four
+vertices and all its permutations.
+It also checks 7,680 strict cut-order comparisons at a small perturbation.
+Eighteen directional checks cover the complex counterexample, including
+zero coupling, a rank-deficient matrix, and the boundary $c=b$.
+The script also checks the repeated-complex-pair rotation and the
+overlapping-superdiagonal examples.
+The cases include zero blocks, rank-deficient matrices, small spectral
+gaps, eigenvalue collision, and dimensions one and two.
+These computations test the extracted arguments; they do not establish
+a uniform complexity bound or SchurMO recovery guarantees.
+
+\section{Orthogonal sparsification and circuit recovery}
+\label{sec:sparsification}
+
+\paragraph{Scope of the hypothesis-free extension.}
+The authors distinguish their main hypothesis-guided method from an
+additional search for sparse structure with no prescribed support.\footnote{
+The authors' public rebuttal to the second review in the
+\href{https://openreview.net/forum?id=8gcHRPsjr5&noteId=q9YoNLCUjj}{OpenReview discussion} introduces this search: it
+minimizes $\norm{Q\trp AQ}_1$ over $Q\in O(n)$, with five trials per
+condition and ten restarts per trial, and counts entries whose magnitude is at
+least 0.01 of the Frobenius norm.
+It does not give the optimizer, which the published Appendix~J states
+(\cref{sec:published-hypothesis-free}).}
+Their modular search already adapts the number and sizes of blocks within
+a block-separability assumption.
+The additional sparsity objective also removes the Schur penalty and allows
+the interaction pattern to vary freely.
+This broadens the representation search; establishing recovery of the
+original circuit remains a separate question.
+The published version reports this search as Appendix J
+(\cref{sec:published-hypothesis-free}).
+
+\paragraph{The authors' objective and our fitting convention.}
+The authors' objective, proposed in their public rebuttal, is entrywise L1 of
+the full transformed matrix, and our implementation minimizes it:
+\begin{equation}\label{eq:entry-l1}
+ f(Q)=\sum_{i,j}|T_{ij}|,\qquad T=Q\trp AQ,\qquad Q\in O(n).
+\end{equation}
+There is no motif mask, Schur term, negativity penalty or sparsity penalty
+on the basis itself.
+For a transformed matrix with no zero entries, define the entrywise sign
+matrix $S=\operatorname{sign}(T)$.
+The ambient gradient is
+\begin{equation}\label{eq:entry-l1-gradient}
+ E(Q)=(AQ)S\trp+A\trp(QS).
+\end{equation}
+Each occurrence of the basis in the similarity transform contributes one
+of these products.
+At zero entries we use the chosen ambient subgradient with sign zero set
+to zero, and the existing Manopt adapter supplies the manifold projection.
+This is a potentially nonsmooth fit: numerical validity, stopping reason
+and evidence of a minimum are distinct.
+The new \texttt{fit\_entry\_l1} path uses explicit starts and solver settings,
+accepts either determinant component, and selects the lowest valid final
+L1 loss without ground-truth information or permutation rounding.
+Its ordinary solver stops remain uncertified.
+
+The nuclear norm is the sum of singular values.
+Orthogonal similarity preserves it, and entrywise L1 is at least this sum.
+It therefore supplies a global lower bound on the objective, without an
+assumption that the bound is attainable for a general input.
+
+\paragraph{Why relabeling can invalidate a raw motif score.}
+Simultaneously permuting rows and columns preserves entrywise L1 and
+the number of nonzero entries, while changing their positions.
+The authors correctly note that the same circuit can therefore receive a
+low score against an unaligned planted support.
+Their \href{https://openreview.net/forum?id=8gcHRPsjr5&noteId=cuqhXZdTlt}{public comment on OpenReview}
+relates optimal permutation alignment to quadratic
+assignment~\cite{Cela2010-ls}.
+This evaluation difficulty does not identify the cause of a low score: the
+fit may have found a relabeled circuit, a different sparse circuit, or a
+suboptimal representation.
+The published Appendix~J makes the same point for its L1 and nonzero-count
+ratios (\pub{line=2429}).
+
+For synthetic inputs, we propose an alignment diagnostic that keeps the
+generating orthogonal basis.
+Match its columns to the fitted basis by maximum absolute overlap using
+linear assignment, determine the corresponding signs, then compare the
+aligned transformed matrix directly with the planted matrix.
+Agreement of the candidate-aligned weighted matrix with the planted matrix
+supplies a checkable recovery witness.
+A poor basis match is inconclusive when additional commuting transformations
+change the basis while leaving the transformed matrix unchanged.
+This procedure supplies a candidate alignment; it is not a general solution
+to optimal graph matching or a characterization of all sparsity-preserving
+transformations.
+
+\paragraph{An exact five-by-five ambiguity.}
+We construct the following example.
+Let the planted matrix have only $A_{31}=A_{32}=1$ nonzero: two inputs
+drive a common target.
+Swapping the target's label from 3 to 4 gives an equivalent circuit whose
+raw true-support energy score is zero.
+Rotating the two input coordinates into their sum and difference instead
+gives a matrix with only entry $\sqrt{2}$ at position $(3,1)$.
+Its entrywise L1 is $\sqrt{2}$, below the planted value 2, and reaches the
+global lower bound supplied by the invariant Frobenius norm.
+It has fewer edges than the planted circuit and cannot be obtained by
+signed relabeling alone.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Sparsity and true-support energy do not by themselves identify the
+planted circuit. All matrices are five-by-five and represent the same linear
+operator in orthogonal coordinates. The reference has two nonzero entries.}
+\label{tab:sparsity-ambiguity}
+\begin{tabular}{@{}lrrrl@{}}
+\toprule
+Representation & L1 & Nonzeros & Raw score & Relation to planted circuit \\
+\midrule
+Planted fan & 2 & 2 & 1 & Reference \\
+Permuted fan & 2 & 2 & 0 & Same circuit, different labels \\
+Rotated single edge & $\sqrt{2}$ & 1 & 1 & One true edge is missing \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The single-edge representation has score one because all of its energy
+lies on one allowed true edge; the metric does not penalize the missing
+second edge.
+Thus alignment addresses one source of false negatives, while support
+recall and weight error are also needed to detect false circuit-recovery claims.
+A separate symmetric tridiagonal five-by-five example of ours, with diagonal
+entries 3 and adjacent weights 1, has L1 23 and thirteen nonzeros.
+An orthogonal eigenbasis gives a diagonal representation with L1 15 and
+five nonzeros, attaining the trace lower bound.
+These examples do not show that the authors' random ensemble fails.
+They show why sparsification and recovery need separate definitions.
+The exact similarities, losses, counts and scores are checked by
+an independent script.
+
+\paragraph{Evaluation and proposed experiments.}
+Our evaluation reports L1, Frobenius norm, their ratio, thresholded counts
+and retained energy at explicitly supplied relative thresholds.
+As in the authors' public rebuttal, each entry's magnitude is divided by the
+matrix's Frobenius norm, and $N_\tau$ counts entries at or above the
+resulting relative threshold.
+We note that for a positive threshold $\tau$, this count satisfies
+$N_\tau\leq 1/\tau^2$: each counted entry contributes at least $\tau^2$
+to a normalized squared-energy sum of one.
+Many subthreshold entries can nevertheless contain substantial energy.
+Counts therefore accompany retained energy, candidate-aligned support
+precision and recall, and relative weight error.
+Normalized sparsity summaries are left undefined for a zero matrix;
+recovery ratios with a zero denominator are reported as missing.
+
+The completed comparison uses twenty independent planted matrices across sizes
+10 and 25 and two support densities, with ten starts per matrix.
+Four additional symmetric and dense controls give 240 fits in total;
+these controls are illustrations rather than replicated distributions.
+The planted-basis loss is fixed by inputs saved before solving and is not
+assumed to be the optimum.
+Supports are directed and off-diagonal, Bernoulli at densities 0.10 and
+0.25, with independent signs, magnitudes uniform on $[0.5,1.5]$ and a zero
+diagonal; counts use the relative cutoffs 0.001, 0.01 and 0.05, and support
+precision and recall count a predicted entry of magnitude at least 0.25,
+below the generator's smallest nonzero magnitude.
+The threshold grid, weight distribution and finite solver budgets are our implementation choices.
+The results below describe this declared comparison.
+The authors' public rebuttal counts entries whose magnitude is at least 0.01
+of the Frobenius norm (\href{https://openreview.net/forum?id=8gcHRPsjr5&noteId=q9YoNLCUjj}{OpenReview}),
+and the published Appendix~J specifies their generator
+(\cref{sec:published-hypothesis-free}); this comparison uses its own
+generator and threshold grid.
+The exact examples and objective checks remain separate from empirical
+recovery claims.
+
+\subsection{Published hypothesis-free search (Appendix J)}
+\label{sec:published-hypothesis-free}
+
+Appendix J of the published version minimizes $\norm{Q\trp WQ}_1$ over
+$SO(n)$, the objective \eqref{eq:entry-l1}, with no motif
+(\pub{line=2362}).
+Its inputs are noise-free, $W=Q_0\trp S_{\mathrm{true}}Q_0$ with $Q_0$ a
+random orthogonal matrix (\pub{line=2371}); we draw $Q_0$ from the Haar
+measure on $SO(n)$.
+$S_{\mathrm{true}}$ has $dn^2$ nonzero entries, rounded to the nearest
+integer, at uniformly random positions, with magnitudes from
+$\mathcal U(0.5,1.5)$ and random signs (\pub{line=2367});
+it need not be a Schur form.
+Because the norm is not differentiable at zero entries, the search
+minimizes the smoothed objective (\pub{line=2376})
+\begin{equation}\label{eq:smoothed-l1}
+ \mathcal L_\varepsilon(Q)=\sum_{i,j}\sqrt{T_{ij}^2+\varepsilon^2},
+ \qquad T=Q\trp WQ,\qquad\varepsilon>0.
+\end{equation}
+We derive its differential,
+$\dm{\mathcal L_\varepsilon}=\langle S_\varepsilon,
+\dm{Q}\trp WQ+Q\trp W\dm{Q}\rangle$, where
+$(S_\varepsilon)_{ij}=T_{ij}/\sqrt{T_{ij}^2+\varepsilon^2}$, and the bound
+below; the paper gives neither.
+Moving
+each term onto $\dm{Q}$ with the trace identity gives the ambient
+gradient
+\begin{equation}\label{eq:smoothed-l1-gradient}
+ G_\varepsilon(Q)=(WQ)S_\varepsilon\trp+W\trp(QS_\varepsilon).
+\end{equation}
+This is \eqref{eq:entry-l1-gradient} with the sign matrix replaced by
+$S_\varepsilon$, whose entries lie in $(-1,1)$;
+the objective is smooth for every $\varepsilon>0$.
+Since $\abs{t}\leq\sqrt{t^2+\varepsilon^2}\leq\abs{t}+\varepsilon$ for
+every real $t$,
+\begin{equation}\label{eq:smoothed-l1-bound}
+ \textstyle\sum_{i,j}\abs{T_{ij}}\leq\mathcal L_\varepsilon(Q)
+ \leq\sum_{i,j}\abs{T_{ij}}+n^2\varepsilon,
+\end{equation}
+so a global minimizer of $\mathcal L_\varepsilon$ attains the global minimum
+of \eqref{eq:entry-l1} to within $n^2\varepsilon$.
+The bound says nothing about the local minima an optimizer reaches.
+Column sign flips leave every $\abs{T_{ij}}$ unchanged, so the restriction
+to $SO(n)$ preserves the attainable values of both objectives
+(\cref{sec:method}).
+
+The search decreases $\varepsilon$ from $10^{-1}$ to $10^{-5}$ in five
+stages, each started at the previous stage's endpoint (\pub{line=2380}),
+using Riemannian gradient descent with backtracking line search and $40n$
+iterations per stage (\pub{line=2404}, \pub{line=2406}).
+It keeps the lowest entrywise L1 of 20 random initializations and, as a
+control, runs one ``started at the planted bases $Q_0$ i.e.\ at
+$S_{\text{true}}$'' (\pub{line=2382}).
+The two descriptions of the control disagree:
+the basis $Q=Q_0$ gives $Q_0\trp WQ_0=(Q_0\trp)^2S_{\mathrm{true}}Q_0^2$,
+in general not $S_{\mathrm{true}}$, whereas $Q=Q_0\trp$ gives
+$S_{\mathrm{true}}$.
+We start the control at $Q_0\trp$, the reading that starts at
+$S_{\mathrm{true}}$;
+since $\det Q_0=1$, this start lies in the optimization domain $SO(n)$.
+The fit $\hat S$ is scored by the ratios of its entrywise L1 and of its
+count of entries with magnitude above 0.05 to those of $S_{\mathrm{true}}$
+(\pub{line=2389}).
+At $n=25$, Figure J2A (published PDF p.~43) labels the planted matrix at
+$d=0.02$ ($dn^2=12.5$) with 12 nonzeros, and the caption gives 188 at
+$d=0.3$ ($dn^2=187.5$; \pub{line=2446}).
+Of the usual tie rules only rounding half to even gives both,
+so we use it (an inference).
+Our existing \texttt{fit\_entry\_l1} minimizes the exact objective with
+conjugate gradient and the chosen subgradient.
+The epsilon continuation
+is a separately selectable mode, mapped onto our Manopt
+solver; under the reconstructed optimizer it uses a port of PyManopt 2.2.1's
+backtracking line search (Section~\ref{sec:published-optimizer}).
+
+\section{Numerical implementation and observations}
+\label{sec:numerical-observations}
+
+The numerical evidence addresses three questions at different levels.
+Exact small examples and independent gradients check the implementation.
+Synthetic matrices with known structure test recovery, including the effect
+of initialization and the distinction between candidate and true support.
+The EPG experiment measures anatomical agreement without using anatomy for
+selection.
+\paragraph{Baseline.}
+These are implementation checks and exploratory observations, separate from
+the paper's reported experiments.
+The environment is Julia 1.12.6, Manopt 0.6.11, and Manifolds 0.11.37,
+with single-threaded BLAS for the runs below.
+On this machine, with the verified EPG export present, the
+baseline run of our development test suite
+passed 2,095 assertions covering losses and gradients, solver and search
+wrappers, baselines, EPG, and checkpoint behavior.
+An independent comparison against Autograd 1.8.0 and PyManopt 2.2.1 checks
+the loss, ambient gradient, and Lie-algebra gradient on 36 inputs
+(108 comparisons).
+The entrywise-L1 extension separately passes 12 Autograd comparisons on four
+inputs, including a nonorthogonal basis, zero matrix and exact zero entries.
+
+\subsection{Goldman reconstructions: recurrence in neurons and chains in modes}
+\label{sec:goldman}
+
+Goldman~\cite{Goldman2009-cw} uses Schur coordinates to show how a recurrent
+neuronal network can implement a feedforward sequence of activity patterns.
+We reconstruct its printed two-neuron examples and new instances of its
+rotated-chain construction, rather than the unreported original random bases
+or optimized readout coefficients.
+The source is the published 14-page PDF.
+All reconstructions use target rows and source columns.
+The source's equation (2), p.633, is
+$\tau\dot r=-r+Wr+ax(t)$, so the synaptic matrix fitted by SchurMO is $W$
+and the autonomous continuous-time generator is $(W-I)/\tau$.
+We specify the state immediately after a pulse, rather than assuming a
+delta-pulse normalization.
+
+\paragraph{Exact source examples.}
+The weights in Figure~4, p.626, give three two-neuron systems: pure feedback,
+functionally feedforward interactions, and a mixture of the two.
+All admit the same orthonormal mode directions, proportional to $(1,-1)$
+and $(1,1)$, in that order.
+The corresponding lower factors have diagonal $(0,1)$ with zero coupling,
+diagonal $(0,0)$ with coupling 1, and diagonal $(0,0.2)$ with coupling 0.8.
+For the source's post-pulse state $r(0)=(2,0)$, our closed forms reproduce
+both neuron responses and the source-scaled mode amplitudes
+(the report's \cref{C-fig:goldman-two-neuron}).
+The source uses patterns of length $\sqrt{2}$; its plotted coefficients
+therefore start at one, whereas coordinates in the unit-column basis start
+at $\sqrt{2}$.
+In the feedback case one generator eigenvalue is zero, allowing a persistent
+response; in the feedforward case both are $-1/\tau$ and activity eventually
+decays despite the slower decay of the driven mode.
+Its feedforward input contributes a delayed component, peaking one time
+constant after the pulse; the total amplitude of that mode decreases from
+its initial value.
+The mixed case has a slow decay time $1.25\tau$.
+At size two the chain motif mask is empty, so these examples demonstrate
+dynamics and coordinate interpretation, not a benefit from motif search.
+
+\paragraph{A known chain and its exact basis.}
+The source's Figures~3 and 6 construct $W=Q_0JQ_0^\top$, where
+$J_{i+1,i}=1$ and all other entries vanish.
+With the post-pulse state $r(0)=Q_0e_1$, the planted mode amplitudes are
+$z_k(t)=\exp(-s)s^{k-1}/(k-1)!$, where $s=t/\tau$.
+Our equal-weight readout uses $c=Q_0\mathbf{1}$ and sums these amplitudes;
+it implements the reference in the source's equation (1), not the optimized
+readout of Figure~6C.
+At the source's size 100 and $\tau=0.1$ seconds, this sum stays near one
+well past the intrinsic decay time but eventually vanishes.
+At 10 seconds it is about 0.487, so the construction is neither permanent
+memory nor exact integration throughout that interval.
+This value is checked by an independent series evaluation.
+Library matrix exponentials independently check these analytic responses;
+an eigenvector inverse is inappropriate for the defective chain.
+The sampled transition matrix is a different structural target: at any
+positive time interval its exponential contains every power of $J$ up to
+$J^{n-1}$, filling the entire lower triangle in the planted basis.
+A continuous-time chain therefore need not appear bidiagonal in a fitted
+discrete-time LDS.
+
+This ideal single chain has a special identifiability property despite its
+repeated zero eigenvalues.
+The kernel of $J^k$ is the suffix space spanned by the last $k$ coordinate
+axes, and the kernel of $W^k$ is its image under $Q_0$.
+Any exact lower Schur basis respects this complete nested flag, fixing every
+column up to sign.
+Thus ordinary exact Schur already returns a signed chain.
+The statement fails for multiple Jordan blocks or a broken chain and does
+not extend to arbitrary approximate fits.
+The large example tests numerical recovery of this known representation,
+not selection among different exact Schur eigenvalue orders.
+Exact uniqueness also does not imply numerical stability.
+For example, perturbing only the upper-right entry of $J$ by $\delta$
+changes its characteristic polynomial to $\lambda^{n}-\delta$, giving
+eigenvalue moduli $|\delta|^{1/n}$.
+This exact identity illustrates sensitivity of a long Jordan chain; it is
+not an identified model of our actual rounding errors.
+
+\paragraph{Three-mode recovery.}
+At size three we use a fixed rational basis of determinant one,
+recorded in \nolinkurl{examples/goldman2009.jl}.
+It is a Figure~3-style construction, not the source's original realization.
+All ten independent seeded starts yield valid
+gradient-threshold stops with loss below $10^{-12}$.
+Selection uses combined loss alone.
+Ordinary lower Schur also concentrates essentially all matrix energy on the
+planted first subdiagonal; its sign-aligned basis error is about $4.5\times10^{-6}$, versus
+about $1.1\times10^{-3}$ for the selected fitted basis.
+These are plain Frobenius distances, without permutation or size normalization.
+Both recoveries are close to the planted representation, but a very small
+objective is not an equally accurate measurement of the basis.
+The selected fitted loss is lower even though its basis error is larger
+(\cref{tab:goldman-small}).
+Its candidate score differs from one by about $2.2\times10^{-14}$,
+whereas its planted-edge score differs by about $3.0\times10^{-7}$;
+almost all of that difference is diagonal energy allowed by the candidate
+pattern.
+Across all ten fitted endpoints the loss ranges from about
+$2.2\times10^{-14}$ to $8.9\times10^{-14}$ and the basis error from
+$1.1\times10^{-3}$ to $1.5\times10^{-3}$.
+The source identities and witness loss are checked exactly in rational
+arithmetic, separately from the stored Float64 optimization.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Three-mode reconstruction, using the same stored matrix for every
+endpoint. Both SchurMO loss components enter with weight 0.5.
+All endpoints are valid; the fitted row is selected from ten starts by
+combined loss and stops on gradient tolerance.
+The witness has exact zero loss before floating-point storage; its displayed
+loss components are negligible rounding residuals.
+Basis error is sign-aligned Frobenius distance without permutation.}
+\label{tab:goldman-small}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Endpoint & Schur term & Motif term & Basis error \\
+\midrule
+Planted witness & $\approx0$ & $\approx0$ & 0 \\
+Ordinary Schur & $3.5\times10^{-23}$ & $2.0\times10^{-12}$ & $4.5\times10^{-6}$ \\
+SchurMO selected & $4.4\times10^{-14}$ & $8.0\times10^{-17}$ & $1.1\times10^{-3}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Long-chain cohort.}
+We fit ten newly rotated size-100 unit chains,
+with twenty independent starts per draw and seed 20261109.
+The recorded Haar bases in $\mathrm{SO}(100)$ are our choice; the source
+specifies orthogonalization of random vectors without its distribution or
+original realization.
+These are rotations of one ideal operator, not ten circuit topologies.
+The frozen profile uses the real Schur penalty, $\lambda=0.5$, at most
+10,000 iterations, a 10-second soft cap per start, gradient tolerance
+$10^{-8}$ and minimum step $10^{-10}$.
+Selection minimizes valid combined loss, using neither the planted basis
+nor the recovery metrics.
+The local timing prefix and remote pilot remain separate from this cohort.
+
+All 200 fitted endpoints are valid: 199 stop at the time cap and one on
+gradient tolerance; every selected endpoint reaches the time cap.
+The numerical stage takes 2,010 seconds on the CPU VM, with one Julia and
+one BLAS thread, within its 2,400-second outer stage budget.
+This is a comparison under the declared wall-time budget, not convergence
+of the 10,000-iteration search.
+The starts reach 1,580--1,770 iterations on this VM; time-capped results
+depend on the machine and load.
+Independent replay verifies every saved transformation, loss, geometry,
+selection and recovery metric, plus the analytic trajectory and readout
+against dense matrix exponentials on the saved first input.
+
+Selected fits place between 99.9847\% and 99.9997\% of their energy on
+the planted first subdiagonal, with mean 99.9953\%.
+Their sign-aligned basis errors range from 0.165 to 1.229, compared with
+12.79 to 13.34 for ordinary Schur (\cref{tab:goldman-long}).
+For orthonormal bases the sign-aligned error is at most $\sqrt{2n}$,
+about 14.14 here, providing a scale for these unnormalized distances.
+Both pattern concentration and ordered basis agreement improve in every
+paired draw, although the fitted bases are approximate.
+Mean Schur and motif terms are 15.1 and 27.2 for ordinary Schur, versus
+about $1.1\times10^{-7}$ and $1.0\times10^{-7}$ for the selected fits.
+The known generating bases have negligible residuals on the stored inputs;
+the fitted stopping reasons do not establish optimality.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Mean metrics across the ten long-chain draws, using the same stored
+matrix within each comparison. SchurMO selects among twenty starts by
+combined loss. Candidate support includes the diagonal and first
+subdiagonal; planted support includes only the first subdiagonal.
+Basis error is sign-aligned Frobenius distance without permutation.
+The fitted candidate score is rounded here: its mean deficit from one is
+about $2.1\times10^{-9}$, not an exact zero-residual result.}
+\label{tab:goldman-long}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Endpoint & Candidate & Planted & Diagonal & Basis error \\
+\midrule
+Planted witness & 1 & 1 & $\approx0$ & 0 \\
+Ordinary Schur & 0.573 & 0.331 & 0.242 & 13.15 \\
+SchurMO selected & $\approx1$ & 0.99995 & $4.7\times10^{-5}$ & 0.615 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The individual starts are less reliable than their selections.
+For example, the first start of the first draw has candidate score 0.9898
+but ordered basis error 13.79.
+Across all starts the error ranges from 0.111 to 14.14.
+A nearly full chain-energy score alone does not establish the ordered
+correspondence of modes; the gray endpoints in the report's
+\cref{C-fig:goldman-memory} retain this variability.
+The alignment error here removes signs but not arbitrary permutations.
+
+On the run machine, Schur returns 96--100 nonreal eigenvalues and spectral radii
+between 0.696 and 0.704, despite the ideal zero weight spectrum.
+These computed values are not evidence for oscillatory source modes.
+Ordinary Schur remains a valid numerical representation of the stored
+matrix; it need not recover the ideal generating basis.
+Our real-penalty choice uses knowledge of the generating construction and
+is not a blind rule for an estimated matrix with nonreal spectrum.
+This experiment shows useful numerical recovery in a known synthetic
+family, not identification from LDS observations or cross-session alignment.
+
+\subsection{Other numerical experiments and checks}
+
+\paragraph{Entrywise-L1 implementation check.}
+The five-by-five fan in \cref{sec:sparsification} also exposes a stopping
+limitation of the chosen subgradient.
+With seed 20261108 and an explicit 200-iteration budget, the planted identity
+start stops at loss 2 on gradient tolerance: its projected chosen
+subgradient is exactly zero despite the lower attainable loss $\sqrt{2}$.
+Two Haar starts, one in each determinant component, approach that lower
+bound within $10^{-6}$ and reach the iteration cap.
+All three endpoints are numerically valid and remain uncertified.
+This is a small implementation check, separate from the random-support
+comparison below.
+
+\paragraph{Random hidden-support comparison.}
+We complete five independent directed inputs for
+each size/density pair, plus four illustrative controls, with ten Haar
+starts per input: 240 valid endpoints in total.
+The frozen budget is 1,000 iterations with a 30-second soft safety cap.
+There are 239 minimum-step stops and one iteration-cap stop, with no time
+caps; the solver reports all endpoints as \texttt{stopped\_uncertified}.
+The numerical stage takes 54 seconds on the CPU VM.
+Independent replays check the saved transformations, losses, selection,
+evaluation metrics, baselines and descriptive aggregation.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Entrywise-L1 comparison on five directed inputs per condition.
+The three central columns are mean L1 divided by Frobenius norm.
+The gap is the range of paired raw L1 differences, fitted minus planted.
+Error is the median candidate-aligned relative Frobenius weight error,
+over all entries; this candidate alignment is not optimal graph matching.
+Each fitted result is selected from ten starts by final L1 alone.}
+\label{tab:sparsity-comparison}
+\begin{tabular}{@{}rr rrr r r@{}}
+\toprule
+Size & Density & Planted & Naive Schur & Fitted & L1 gap range & Error \\
+\midrule
+10 & 0.10 & 2.89 & 4.26 & 2.66 & [-1.13, 0.64] & 0.77 \\
+10 & 0.25 & 4.84 & 5.83 & 4.33 & [-3.86, -0.75] & 1.08 \\
+25 & 0.10 & 7.17 & 13.50 & 9.15 & [12.92, 18.21] & 0.99 \\
+25 & 0.25 & 11.37 & 13.71 & 9.88 & [-26.29, -11.67] & 1.24 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+All twenty selected losses are below naive Schur.
+Fourteen are also below the planted L1: all ten density-0.25 inputs and
+four of the five size-10, density-0.10 inputs.
+Since signed relabeling preserves L1, these selected matrices are not signed
+relabelings of the planted weighted matrices.
+This does not decide unweighted graph isomorphism.
+The remaining six selections stay above the known attainable planted value,
+exposing finite-search limitations.
+These cases comprise all five size-25, density-0.10 inputs and one size-10,
+density-0.10 input.
+They do not establish that the planted representation is optimal there.
+Large candidate-aligned errors alone are inconclusive because this
+alignment does not cover all possible matrix-preserving basis changes.
+
+Lower L1 also need not mean a lower thresholded count.
+At the declared relative cutoff 0.01, the mean fitted count exceeds the
+planted count in every condition.
+The size-25, density-0.25 selections
+average 192.8 retained entries versus 140.4 in the planted matrices,
+while retaining about 99.6\% of their squared Frobenius energy.
+These are our cutoffs; the authors' rebuttal uses 0.01 of the Frobenius
+norm.
+The relation can also go the other way in individual inputs.
+For size 10, density 0.10, trial 3, the selected loss is about
+$6.2\times10^{-9}$ above the computed nuclear lower bound, providing independent
+evidence of global objective accuracy despite the solver's uncertified stop.
+Its thresholded count is three versus four for the planted matrix at all
+three declared cutoffs.
+Thus even accurate minimization, with both lower L1 and fewer counted
+entries, need not recover the planted weighted representation.
+On the two symmetric controls, naive Schur and the eigenbasis attain the
+known global values; the fitted search is worse, leaving L1 gaps 0.19 and
+13.60 above those values.
+The dense controls also permit substantial loss reduction without a
+planted sparse reference; the four controls are illustrative, not a
+replicated null distribution.
+Four same-machine pilot repeats reproduce their saved endpoints;
+same-seed ARM/x86 runs return different endpoints.
+
+\paragraph{Why the planted circuit can lose even at a global minimum.}
+The size-10, density-0.10, trial-3 input has a concrete explanation.
+Its four nonzero transitions include two targets, coordinates 2 and 4,
+driven only by source 7, with weights about -0.813 and 0.565.
+Neither target has outgoing connections.
+A rotation of these two target coordinates combines their driven directions
+into one edge of magnitude about 0.990; the orthogonal direction becomes
+undriven, and a separate reciprocal pair between coordinates 3 and 6 is
+unchanged.
+L1 falls from 3.187 to 2.799, with three edges instead of four.
+The surviving entries occupy distinct rows and columns, so their absolute
+magnitudes are also the nonzero singular values.
+This representation attains the nuclear lower bound of the planted operator.
+Its three independent nonzero columns give rank three, which also rules out
+any representation with fewer than three exact nonzero entries.
+The constructive representation therefore minimizes both L1 and exact edge
+count while differing from the planted weighted circuit.
+The algebraic statement concerns the planted matrix; the saved hidden basis
+provides a numerical replay, separate from the optimizer endpoints.
+This is the shared-source counterpart of the shared-target fan compression
+in \cref{sec:sparsification}, occurring inside an actual random-support input.
+
+\paragraph{Restart variability and finite rotation diagnostics.}
+We analyze the saved inputs and endpoints without new fits.
+\Cref{tab:l1-diagnostics} shows every restart's relation to the planted
+value and the benefit of selecting among more saved starts.
+At size 25 and density 0.10, all fifty endpoints remain above the planted
+value, despite a mean normalized gain of 0.365 from the first to the best
+of ten starts.
+At the same size and density 0.25, all fifty are below planted.
+In all fourteen below-planted inputs, the first restart already falls below
+planted; none of the sixty endpoints in the other six inputs reaches it.
+With five inputs per condition, the comparison does not establish a general
+size or density effect.
+Lower L1 is separate from recovery, and the saved prefixes do not show what
+additional starts would achieve.
+The extra fitted entries are predominantly off the diagonal: at size 25,
+density 0.10 and relative cutoff 0.01, the selected matrices average 171.2
+off-diagonal entries and 8.4 diagonal entries, compared with 55.8
+off-diagonal entries for the planted matrices.
+
+For each planted basis and loss-selected endpoint, we evaluate all
+coordinate pairs at both signs of five predeclared angles:
+0.0001, 0.001, 0.01, 0.1 and approximately 0.785 radians.
+A sampled improvement is counted only when its loss decrease exceeds
+one millionth of the input Frobenius norm.
+The original endpoints and selections are retained.
+Independent NumPy calculations replay the full angle grid and every
+reported witness directly from the saved matrices.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Deeper diagnostics of the same five directed inputs per condition.
+Below planted counts saved endpoints, out of fifty; they are clustered
+within five inputs, not fifty independent experiments.
+Prefix gain is the mean first-minus-best-of-ten loss divided by the input
+Frobenius norm, using the saved restart order.
+The last columns count inputs with an improving sampled rotation, out of
+five, at the planted and selected bases respectively.}
+\label{tab:l1-diagnostics}
+\begin{tabular}{@{}rr r r rr@{}}
+\toprule
+Size & Density & Below planted & Prefix gain & Planted & Selected \\
+\midrule
+10 & 0.10 & 36/50 & 0.014 & 3/5 & 0/5 \\
+10 & 0.25 & 47/50 & 0.218 & 1/5 & 3/5 \\
+25 & 0.10 & 0/50 & 0.365 & 1/5 & 1/5 \\
+25 & 0.25 & 50/50 & 0.332 & 1/5 & 0/5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Four of the twenty selected directed endpoints admit a sampled improvement.
+The largest sampled decrease occurs at magnitude 0.01 radians in all four,
+with raw decreases between about 0.00034 and 0.0069.
+The two symmetric controls also improve; the two dense controls show no
+decrease above the reporting threshold under this scan.
+All twenty-four selected endpoints stop on minimum step size, so this
+stopping reason does not distinguish those with a sampled improvement.
+None of these small finite improvements changes an endpoint's
+above-planted or below-planted status.
+
+The scan tests single-plane rotations at ten angles of magnitude at least
+0.0001 radians, omitting smaller steps and combinations of planes.
+At exact zero entries, the first-order change of L1 need not be linear in
+the direction; nearby entries can also cross zero within a finite step.
+A decrease at 0.01 radians does not establish descent at arbitrarily small
+steps, so these finite witnesses do not determine local minimality.
+By itself, the absence of a sampled decrease above the reporting threshold
+settles neither local nor global optimality.
+The run itself illustrates this limitation: in nine of the fourteen
+below-planted inputs, the planted-basis scan finds no improvement above
+threshold despite the known lower-L1 selected representation.
+
+One planted-basis witness separates objective mismatch from search shortfall
+within the same input.
+For size 25, density 0.10, trial 3, all ten fits exceed the planted L1 of
+48.385; the selected value is 66.595.
+Yet rotating planted coordinates 2 and 3 by approximately 0.785 radians
+gives loss 48.297.
+The planted representation is therefore not globally optimal either.
+Combining this witness with the fourteen below-planted selections rules
+out planted global L1 optimality in at least fifteen of the twenty inputs.
+The planted-basis scans use known synthetic information for diagnosis;
+they are not deployable alignment or initialization procedures for unknown
+circuits.
+Planted optimality remains unresolved for the other five inputs; these
+diagnostics do not locate the global minima for the general inputs.
+
+\paragraph{Complex penalty.}
+The implemented family audited in \cref{sec:limits} takes real data and
+requires an explicit weight, with no automatic spectrum switch.
+The Julia implementation passes 753 checks using independent Autograd and
+PyManopt references on 126 inputs,
+including zero and singular cases, weighted masks, nonorthogonal bases,
+and non-tangent ambient directions.
+Tests retain the $3\times3$ counterexample and distinguish its one-sided
+slopes from the chosen sign-zero subgradient.
+Saved real-path regression records remain unchanged.
+With an active absolute term, norm diagnostics use the projected chosen
+subgradient; stops are uncertified unless a named numerical failure occurred.
+Validity is reported separately.
+The published complex-chain experiments (Appendix~D.1) are rerun in
+Section~\ref{sec:published-comparison}, and
+Section~\ref{sec:published-optimizer} examines why their fits stop early.
+
+\paragraph{Greedy Schur baselines.}
+Our implementation of the authors' Algorithms~4--5 has separate real-only
+and mixed-block entries, with explicit restart orders and sweep budgets; their
+pseudocode draws a random initial order and iterates until no improvement
+(\pub{line=1223}).
+Real plane rotations are kept separate from canonical factors because
+rotating a nonnormal block can violate LAPACK's precondition.
+The angular search uses zero-start coordinate grid passes, a labelled
+interpretation of the paper's underdefined \texttt{OptimizeTheta} step.
+An exact two-pair $5\times5$ witness certifies motif minimum 0.
+Its supplied-factor test reduces cost 9 to near zero on a grid containing
+the witness angle.
+The public-entry pilot uses two block orders,
+16 uniform angles, two angular passes and two outer sweeps.
+Both endpoints are valid, at the same block order but motif losses 0.119
+and 0.00731; the second hits the outer cap.
+The different losses show that block order alone does not fix this
+profile's outcome.
+Saved factors, rotations, transforms and costs pass independent audit;
+the full saved-input comparison is reported in \cref{tab:mixed-cohort}.
+
+\paragraph{BandSearch controller.}
+The wrapper implements the literal traversal of Algorithm~1 and a separately
+labelled boundary repair, with explicit starts and a caller-supplied loss
+threshold; Section~\ref{sec:searches} derives the loss threshold that matches
+the published score threshold 0.995.
+Scripted decision maps and known $5\times5$ witnesses check the traversal,
+history and selection; they do not certify minimum bandwidth.
+A two-dimensional control with nonreal eigenvalues has combined loss 0.5
+at every allowed basis at the published weight 0.5.
+With threshold 0.25 it correctly returns a valid
+unsuccessful search even at full width under the real penalty.
+This early check ran no noisy band-recovery grid; the published noisy band
+grids are compared in Section~\ref{sec:published-comparison}.
+
+\paragraph{BestSplit and Blockify.}
+The recursive wrapper uses Appendix B.2's pure off-block loss, with our
+earlier size guard and a separately labelled boundary repair, which matches
+the published guard.
+How the published Table D3's $\lambda=1$ relates to the split loss remains
+unresolved (Section~\ref{sec:searches}).
+Known $5\times5$ basis starts recover the exact 2+3 partition at near-zero
+cross-block loss, with either block order allowed.
+A residual toy returns positive cross-block energy that remains in the
+full transform after leaf Schur decomposition.
+These are local checks with minimum block size 2, not a modular-accuracy grid.
+Incomplete cut comparisons remain visible even when the ratio test rejects
+the best valid candidate.
+
+\paragraph{Known answers before optimization.}
+Five explicit $5\times5$ examples separate exact certificates from solver
+behavior (Table~\ref{tab:known-five}).
+Figure~\ref{fig:known-answers} shows the three cases with recovery runs.
+Their literal inputs, targets, and rational orthogonal witnesses are defined
+once in \nolinkurl{test/five_by_five_fixtures.jl}.
+The shared witness for the first three examples and the complex-pair
+baseline is nonsymmetric and has determinant $+1$, so a transposed-basis
+error changes the target.
+The integer nilpotent chain uses the identity witness; a hidden variant
+has a separate exact certificate.
+Independent SymPy and Julia BigInt arithmetic agree on all literal
+matrices, similarity products, and squared Frobenius norms
+(25 cross-checks).
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Known $5\times5$ examples and observed method behavior.
+Recovery uses two fixed nearby starts for each of the first three cases.}
+\label{tab:known-five}
+\begin{tabular}{@{}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.23\linewidth}p{0.45\linewidth}@{}}
+\toprule
+Example & Exact answer & Numerical check \\
+\midrule
+Hidden chain & Minimum 0 & Recovered from both fixed starts \\
+Width-2 band & Minimum 0 & Recovered from both fixed starts \\
+Weighted eigenbasis & Minimum 20 & Recovered from both starts; one minimum-step stop \\
+Nilpotent Jordan chain & Minimum 0 & Exact nilpotency, identity witness, and Schur reconstruction \\
+\shortstack[l]{Complex-pair\\Schur form} & Spectrum $1\pm2\mathrm{i},-1,2,3$ & Reconstruction and block invariants only \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/known-answers.pdf}
+\caption{\textbf{Known-answer recovery exposes the requested structure.}
+Rows show the chain, width-2 band, and weighted eigenbasis cases.
+Columns show the input, exact witness transform, and transform computed
+from saved restart 1; each row shares one signed color scale.
+Outlines identify penalized regions; the weighted row outlines only the
+Schur region because its motif mask covers every entry.
+The weighted motif term is constant, so its certified total minimum is 20.
+Valid signs or admissible mode order can differ from the witness.
+These are fixed nearby starts, not tests of global convergence.}
+\label{fig:known-answers}
+\end{figure}
+
+The positive minimum is a useful control for mask weighting.
+Its input matrix has squared Frobenius norm 10, every mask entry equals 2,
+and $\lambda=1/2$.
+Orthogonal invariance makes the motif term exactly 40; nonnegativity of
+the Schur term gives the lower bound 20, attained at the known eigenbasis.
+For the band example, the same witness has loss 3 under the chain mask;
+that value is not asserted to be the chain problem's minimum.
+
+For the defective Jordan example, exact fourth and fifth powers establish
+the nilpotency index, while numerical baseline tests use reconstruction
+rather than a tight eigenvalue comparison.
+
+\paragraph{Local recovery and stopping reasons.}
+The six recovery starts were fixed before running the solver.
+Each applies one Givens rotation to the known witness, in coordinates
+$(1,5)$ or $(2,4)$, about $5.7$ degrees from the witness.
+The known solution itself is excluded from those restart lists.
+All six runs met the predeclared recovery checks on the first run, with no tuning.
+Acceptance also checks geometry, the structural residuals, and reconstruction,
+allowing equivalent signs and diagonal orders.
+This establishes recovery from these nearby starts, not from arbitrary
+initializations.
+
+The second weighted run stopped on the minimum-step criterion before
+reaching the gradient tolerance, while achieving the known minimum within
+the test tolerance.
+Thus the stop reason alone does not describe the quality of the answer.
+
+\paragraph{Exploratory chain experiment.}
+A script committed before execution generated three real, noiseless
+$n=10$ chains and used five restarts per trial, with $\lambda=0.5$ and
+Xoshiro seed 20261106.
+Table~\ref{tab:chain-smoke} reports every trial.
+All 15 endpoints passed geometry and finiteness checks;
+12 stopped on the gradient-norm threshold and three on minimum step size.
+An exact rerun reproduced the results.
+An independent recomputation from the saved matrices reproduces the losses and scores to rounding, agrees with every selection,
+and counts stopping reasons directly from the saved CSVs.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Exploratory chain results, three trials and five restarts each.
+This is a smoke test, not our 25-trial, 20-restart comparison.}
+\label{tab:chain-smoke}
+\begin{tabular}{@{}crccc@{}}
+\toprule
+Trial & Selected loss & \shortstack{SchurMO\\motif score} &
+\shortstack{Naive\\motif score} & \shortstack{Restarts with\\loss $<10^{-10}$} \\
+\midrule
+1 & $1.3\times10^{-17}$ & 1.000 & 0.806 & 1/5 \\
+2 & 0.187 & 0.975 & 0.828 & 0/5 \\
+3 & $6.4\times10^{-18}$ & 1.000 & 0.791 & 3/5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent\begin{minipage}{\linewidth}
+Four of the 15 endpoints have loss below $10^{-10}$; the remaining losses
+range from 0.187 to 0.733.
+Because the generating bases have zero loss to numerical precision,
+the selected positive-loss endpoint in trial 2 is demonstrably
+suboptimal despite satisfying the gradient stop.
+We have not checked second-order conditions and do not certify it as a
+local minimum.
+Together with the $5\times5$ results, this shows the distinction between
+local recovery and finding the motif from uninformed initializations.
+Figure~\ref{fig:recovery-outcomes} displays every endpoint from both sets.
+The sample is too small to estimate recovery rates or to test the paper's
+scaling results.
+\end{minipage}\par
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/recovery-outcomes.pdf}
+\caption{\textbf{Nearby-start recovery and uninformed-start recovery are different checks.}
+The shared linear axis shows loss above the certified minimum, divided by
+the input's squared Frobenius norm.
+All six nearby $5\times5$ starts and all fifteen Haar-start $n=10$ endpoints
+are shown, including suboptimal endpoints.
+For the $n=10$ construction, nonnegativity gives the minimum zero,
+attained by the generating basis.
+The 6/6 and 4/15 counts use the absolute gap threshold in
+Table~\ref{tab:chain-smoke}, before normalization.
+The naive references evaluate the same objective at LAPACK-order Schur bases;
+its value is unchanged by mode sign flips.
+The panels use different matrices, dimensions, and starts, so this is not
+a controlled comparison of initialization strategies.}
+\label{fig:recovery-outcomes}
+\end{figure}
+
+\begin{samepage}
+\paragraph{Solver profile and work budget.}
+The smoke-run Julia profile uses Hestenes--Stiefel CG, an Armijo line search,
+QR retraction, and projection transport supplied to both CG and its
+coefficient rule.
+It allows 10,000 iterations, uses gradient tolerance $10^{-8}$ and
+minimum step $10^{-10}$, and has no time or cost-evaluation cap.
+This profile is explicit; Section~\ref{sec:published-optimizer} gives our
+reconstruction of the published optimizer.
+The smoke run required multiple cost evaluations per iteration, for example
+1,673 evaluations for 225 iterations.
+The largest recorded smoke restart used 3,627 evaluations, so a 5,000-evaluation
+cap would not have interrupted these completed trajectories.
+An evaluation cap can limit the iteration budget in longer runs;
+we do not assume that the paper used PyManopt's default cap.
+For the real squared loss, the absolute gradient threshold is scale
+dependent, so its meaning must be considered with the input scale.
+
+The current fitting profile uses Float64 starting bases.
+Failed restarts are recorded and excluded from selection.
+
+\end{samepage}
+
+\clearpage
+\paragraph{Real-chain conditions with 25 trials.}
+We ran 25 fresh noiseless real-chain trials at $n=25$,
+using base seed 20261107, 20 starts and our earlier 10,000-iteration cap.
+The additional 30-second restart cap, Manopt profile, and real-only greedy
+budget of 20 orders and 100 sweeps are labelled implementation choices.
+All 25 trials and 500 CG endpoints passed independent audit.
+SchurMO's selected motif score averages 0.978 (IQR 0.975--0.982),
+versus 0.724 (0.684--0.752) for naive Schur.
+Section~\ref{sec:published-comparison} compares our runs of the published
+protocol with Figure~3B.
+
+The real-only greedy baseline is available on 21 trials and averages
+0.852 (IQR 0.839--0.871); four trials have complex returned Schur blocks.
+SchurMO scores higher on all 21 valid greedy pairs and all 25 naive pairs,
+with mean paired differences 0.126 and 0.254, respectively.
+No missing method is assigned a zero score.
+
+A post-hoc prefix analysis of the same 25 trials gives mean motif scores
+0.958 with the first start and 0.978 with all 20, using the saved endpoints.
+
+The selected real-Schur penalty averages 0.554, so the high motif scores
+do not establish exact triangularity.
+The CG stops are 130 gradient thresholds and 370 minimum steps, with no
+time or iteration caps reached.
+On the 21 common trials, summed recorded restart wall times average
+6.1 seconds for the 20 CG starts versus 0.20 seconds for greedy including
+its spectral precheck. These timers include endpoint processing and
+exclude checkpoint publication.
+The numerical stage took 161 seconds after warm-up.
+
+\paragraph{Extension to $n=50$.}
+We completed another 25 trials with the same settings,
+changing only size and the configuration label.
+All 500 CG endpoints are valid.
+The selected motif score averages 0.966 (IQR 0.963--0.969), versus
+0.654 (0.627--0.689) for naive Schur; CG scores higher in every trial paired
+with naive.
+The real-only greedy precheck reports complex blocks on all 25 trials,
+so no greedy score or paired comparison is available at this size.
+The mean selected Schur penalty is 1.52.
+There are four gradient-threshold stops and 496 minimum-step stops,
+with no time or iteration caps reached.
+The numerical stage took 654 seconds after warm-up; CG solver time totals
+647 seconds. The separate mixed-block comparison below uses its own
+declared angular profile.
+
+
+\paragraph{Larger-size coverage.}
+The earlier one-trial, 20-start pilot at $n=125$
+selected motif score 0.959 versus naive 0.615; two starts hit the
+30-second cap and the real-only greedy baseline was unavailable.
+This does not establish a scaling curve or a 25-trial large-size result.
+
+\clearpage
+\paragraph{Saved-input greedy calibration.}
+We reused the two saved inputs from the earlier
+pilot with the mixed-block entry, identity and reversed
+block orders, 16 grid angles, two angular passes and two outer sweeps.
+All four endpoints are valid and stop at the outer-sweep cap.
+At $n=125$, unweighted motif losses are 64.57 and 60.29, at about
+17.4 seconds per call; both final angular states also reach their cap.
+Its returned partition has 61 complex pairs and three scalar blocks,
+matching the earlier saved result.
+Reported call times exclude loading and warmup.
+
+\paragraph{Mixed-block comparator on all saved trials.}
+We reuse all 50 saved inputs above without regeneration.
+Each trial receives 20 block orders, identity first and then seeded
+permutations, with 16 grid angles, at most 100 outer sweeps and
+10 angular passes. Selection uses the library's factor motif cost,
+with ties to the lower restart index; support scores are recomputed from
+the actual transformed matrices.
+All 1,000 endpoints are valid and report \texttt{no\_improvement} stops.
+The current LAPACK partitions are all-scalar on 21 $n=25$ trials and mixed
+on the other four; all 25 $n=50$ trials have mixed partitions.
+The scalar branch agrees with the earlier real-only results to rounding
+on their 21 common trials. \Cref{fig:chain-condition} shows the selected scores of the saved cohort
+with the conditional real-only greedy rows.
+
+Greedy scores higher than naive and lower than CG on every one of the
+50 paired trials (\cref{tab:mixed-cohort}).
+Under the published protocol, greedy instead scores above SchurMO on most
+noise-free chains at $n=25$
+(Section~\ref{sec:published-comparison}, Table~\ref{tab:chain-pairs}).
+Its mean advantage over naive is 0.133 at $n=25$ and 0.153 at $n=50$;
+the corresponding CG advantages over greedy are 0.121 and 0.159.
+The greedy medians are 0.858 and 0.814.
+The paper's angle grid and sweep cap remain unspecified.
+
+The stage took 21.1 minutes with four concurrent Julia processes,
+each using one Julia thread and one BLAS thread, including their loading,
+warmup and checkpoint writes.
+Mean sums of the 20 call wall times per trial are 0.56 seconds at $n=25$
+and 188 seconds at $n=50$.
+These overlapping wall times are neither CPU time nor a controlled speed
+comparison with the saved single-process CG runs.
+Final retained angular states stop unchanged on the mixed-block runs;
+this does not count discarded candidates' cap events or certify a minimum.
+
+\paragraph{One local performance pass.}
+Profiling one identity-order call on the saved $n=50$ trial-1 input on an
+Apple M4 identified repeated matrix allocation in angular scoring.
+Reusing that workspace reduced the median of three warmed calls per version
+from 0.903 to 0.679 seconds (1.33 times faster), and allocated bytes per call
+from 6.92 GB to 0.298 GB.
+Seven saved result records were unchanged and 688 affected assertions passed.
+These local measurements are separate from the earlier timings above.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Mean selected motif scores on the unchanged saved inputs,
+25 valid selections per size and method.
+Parentheses give greedy type-7 interquartile ranges.
+CG and naive are hash-matched saved references; each new greedy selection
+uses 20 block orders.}
+\label{tab:mixed-cohort}
+\begin{tabular}{@{}rrrr@{}}
+\toprule
+$n$ & CG & Mixed-block greedy (IQR) & Naive \\
+\midrule
+25 & 0.978 & 0.857 (0.840--0.873) & 0.724 \\
+50 & 0.966 & 0.807 (0.796--0.820) & 0.654 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/chain-condition.pdf}
+\caption{Selected motif scores on the saved chain cohort (25 noiseless
+real-chain trials at $n=25$ (A) and $n=50$ (B), on the same scale;
+Table~\ref{tab:mixed-cohort} gives the mixed-block greedy on the same inputs).
+Points are valid selected trials; bars mark means and lines interquartile
+ranges.
+SchurMO selects among restarts by combined loss and greedy by motif cost;
+naive Schur uses LAPACK's block order.
+The real-only greedy baseline applies only when the computed Schur form has no
+complex blocks: on 21 trials at $n=25$ and on none at $n=50$.
+The methods use different optimizers and budgets; this cohort used our
+earlier settings, and Section~\ref{sec:published-comparison} compares our runs
+of the published protocol with the published Figure~3B.
+The published-protocol comparison on other matrices is in
+Table~\ref{tab:chain-pairs}.}
+\label{fig:chain-condition}
+\end{figure}
+
+\noindent\begin{minipage}{\linewidth}
+\paragraph{Noisy-band feasibility check.}
+We tested one saved $n=10$, width-2 input with noise
+standard deviation 0.05, using the real penalty and weight 0.5.
+Widths 2 (generating) and 9 (full lower band) each received 20 independent starts:
+the first five form the
+five-start prefix of our earlier band budget and all twenty a diagnostic
+prefix.
+The profile retained 50,000 iterations and gradient tolerance $10^{-8}$,
+with a proposed one-second restart cap.
+Table~\ref{tab:band-gate} separates the candidate-band score from the score on
+the generating matrix's support, with selection by combined loss.
+The threshold 0.995 used below is the authors' BandSearch success threshold
+(\pub{line=1470}); applying it to these fixed-width fits is our diagnostic
+choice.
+\end{minipage}\par
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{One noisy-band diagnostic, independently audited from saved bases.
+The generating basis is evaluated before fitting the observed matrix.
+Comparisons with 0.995 are diagnostics; no search loss threshold is chosen.}
+\label{tab:band-gate}
+\begin{tabular}{@{}rlrrr@{}}
+\toprule
+Width & Basis or start budget & Combined loss & Candidate score & True-support score \\
+\midrule
+2 & Generating basis & 0.08172 & 0.9934 & 0.9934 \\
+2 & First 5 starts & 0.04766 & 0.9962 & 0.9962 \\
+2 & All 20 starts & 0.03471 & 0.9972 & 0.9972 \\
+9 & Generating basis & 0.03881 & 0.9969 & 0.9934 \\
+9 & First 5 starts & 0.00265 & 0.9998 & 0.9320 \\
+9 & All 20 starts & 0.00265 & 0.9998 & 0.8670 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent\begin{minipage}{\linewidth}
+The width-2 generating basis misses 0.995, yet four of the first five fits
+exceed it. Its failure therefore does not rule out a better basis.
+At width 2 the candidate band equals the generating support.
+At full width, high candidate-band scores coexist with poorer true-support
+scores. All 40 endpoints are valid: 35 stopped on gradient tolerance and five
+on minimum step size, with no cap reached and about 1.6 solver seconds total.
+The observed matrix has three returned complex pairs; the generating spectrum
+is real. These are results for one input under an explicit real-penalty
+interpretation. BandSearch, width 1, global minima and recovery rates are
+untested by this diagnostic.
+\end{minipage}\par
+
+\paragraph{Next-size noisy-band diagnostic.}
+We tested one fresh $n=25$, width-2 input at the same
+noise level and real-penalty weight, with seed 20261107 and widths 1, 2 and 24.
+Each width received 20 independent starts with the preceding five/twenty-start
+prefixes and one-second restart cap.
+The generating basis scored 0.972 on its true support.
+Table~\ref{tab:band-n25} shows that neither selected narrow-band fit reached
+0.995, while full width exceeded it with much poorer true-support alignment.
+All 60 endpoints are valid; all 20 full-width fits reached the time cap,
+and no narrower fit did.
+Total solver time was about 37 seconds, with a 47-second numerical stage
+after package loading and warm-up.
+The observed matrix has ten returned complex pairs; this remains an explicit
+real-penalty diagnostic, with no search loss threshold or BandSearch call.
+These finite, partly capped searches establish neither infeasibility nor a
+recovery rate, and their budgets were not increased after inspection.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{The $n=25$ diagnostic, audited from saved bases.
+Selection uses lowest combined loss within each prefix.
+The generating column and both prefix columns give candidate-band scores;
+the last two columns describe the twenty-start selection.}
+\label{tab:band-n25}
+\begin{tabular}{@{}rrrrrr@{}}
+\toprule
+Width & Generating basis & First 5 & All 20 & True-support score & Combined loss \\
+\midrule
+1 & 0.622 & 0.939 & 0.943 & 0.944 & 1.550 \\
+2 & 0.972 & 0.983 & 0.987 & 0.987 & 0.346 \\
+24 & 0.985 & 0.999 & 0.999 & 0.807 & 0.024 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Saved-input BandSearch execution.}
+The same calibration run supplied all 45 saved starts for widths 1 through 9,
+with five starts per width and the preceding real-penalty solver profile.
+Its proposed loss threshold, 0.06213, corresponds to candidate score 0.995
+at weight 0.5; it does not settle how the paper binds its score threshold
+to the loss test.
+The literal Algorithm~1 traversal (\texttt{source\_trace}) visited widths 1
+and 2, finding zero and four
+passing endpoints out of five, respectively, and selected width 2.
+The selected loss is 0.04766 and candidate/true-support score 0.9962.
+All ten endpoints are valid: eight gradient-threshold and two minimum-step
+stops, with no reached cap and about 1.4 seconds for the search after warmup.
+This recovers the generating width on one saved noisy input under the
+proposed criterion. Finite failures at width 1 do not prove infeasibility
+or certify minimum width, and this is not a recovery-rate estimate.
+An
+independent replay checks both
+calibrations' saved transforms, losses, selection and search trace.
+
+\paragraph{EPG connectivity and recovery.}
+The pinned hemibrain v1.2 export contains 46 cells of exact type
+\texttt{EPG} and four additional \texttt{EPGt} cells.
+A substring filter includes all 50.
+The checked 46-cell subset has 750 nonzero directed pairs, 7,980 synapses,
+and no self-loops or duplicate directed pairs.
+The loader retains integer counts with target rows and source columns;
+storage order is ascending neuron ID, with the 16 anatomical ring groups
+kept separately as a weak order.
+Figure~\ref{C-fig:epg-result} compares the anatomical reference, saved scramble
+and recovered order.
+Data hashes and extraction provenance are in the
+package README.
+The paper's exact scaling and order within tied groups remain unresolved.
+The pinned code of the connectome study from which the paper takes its
+anatomical order (\pub{line=1760}; \nolinkurl{github.com/emebeiran/connconstr})
+defines two full-circuit scalings, with Delta7 source-column multipliers of
+$-5$ and $-2$ (delta5 and delta2 below).
+A bounded extraction of its 152-cell circuit gives EPG multipliers of
+approximately 0.00117 and 0.00160 relative to raw counts; neither is confirmed
+as SchurMO's input. These scales change the balance between the squared
+connectivity terms and the unchanged basis sparsity term.
+The authors round the fitted basis to a permutation by greedy
+absolute-entry selection (\pub{line=1789}); our implementation adds
+deterministic row/column tie-breaking. Our proposed cyclic weak-order Kendall
+metric allows reference
+cuts only between glomeruli, all recovered-ring cuts, and reflection;
+within-glomerulus pairs are excluded. Its tested invariances preserve the
+anatomical ties, and it is reserved for evaluation rather than restart selection.
+
+Our fitting wrapper for the authors' Appendix F objective now shares the
+internal restart driver with the motif solver and, as the authors do
+(\pub{line=1799}), selects by the off-band loss of the rounded matrix. Six pre-refactor motif controls retain their recorded numerical
+behavior. Exact EPG controls distinguish the chosen subgradient from
+one-sided derivatives: one fixture has chosen slope $-1$ but true slope
+$+0.5$ along the same Givens direction.
+Nonsmooth CG stops therefore remain explicitly uncertified, with numerical
+validity and rounding eligibility recorded separately.
+The package's Givens diagnostic, \texttt{epg\_givens\_probe}, checks both directions and conservatively
+accounts for near-zero basis entries; it reports numerical descent evidence
+or an inconclusive result, never stationarity.
+
+The bounded smoke used three shared starts per
+scale and 100 iterations. Its nine valid, iteration-capped endpoints did
+not establish ring recovery; the longer comparison below uses the
+published restart and iteration budgets (Table F1) with an additional time
+cap.
+
+\paragraph{Fifty-start EPG comparison.}
+The run used the published 50 starts and
+25,000-iteration limit (Table F1, \pub{tab:connectomics-hyp}), with a proposed 20-second cap per restart.
+All 150 endpoints were valid and eligible; independent recomputation
+confirmed the transformed matrices, rounded selections and anatomical errors.
+Figure~\ref{C-fig:epg-result} compares the orders in common raw-count units.
+Selection uses rounded off-band energy, with no anatomical information.
+
+\noindent\begin{minipage}{\linewidth}
+Raw counts recover the anatomical ring closely under this metric; both
+normalized variants have much poorer alignment.
+Their selected raw-count energies are 13,840 / 147,488 / 141,346 and ring
+errors are $12/989$ / $318/989$ / $277/989$, respectively.
+The anatomical representative has energy 6,821 and zero error;
+it is not a certified energy optimum.
+The saved scramble has about 31\% pairwise ordering error.
+The median error of the 50 random controls is about 0.35.
+There were 149 minimum-step stops and one time-cap stop; no restart reached
+the iteration limit. All selected endpoints stopped on minimum step size,
+and all 150 probes indicated numerical descent, so the endpoints remain
+uncertified. Summed solver times were about 434, 19 and 19 seconds for raw,
+delta5 and delta2. These results concern one fixed scramble and an explicit
+optimizer profile; the paper's input scaling and exact solver settings remain
+unresolved.
+\end{minipage}\par
+
+\noindent\begin{minipage}{\linewidth}
+An independently checked norm bound makes every feasible unsigned permutation
+a strict local minimum for both normalized scales, and every feasible signed
+permutation for delta5.
+This is a property of the objectives, not a claim that the stopped bases reached
+those points.
+The bound: with a binary band mask, at a signed permutation $P$ and a unit
+skew direction $K$, the basis-sparsity term $\norm{P\exp(tK)}_1$ grows at rate
+$\norm{K}_1\geq\sqrt2$, times its weight $\lambda_{\mathrm{sparse}}$
+(\texttt{lambda\_sparse} of \texttt{fit\_epg}); the smooth band and
+negativity terms change at a rate at most the Frobenius norm of their ambient
+gradient, at most $4(1+\lambda_{\mathrm{neg}})\norm{A}_2\norm{A}_F$ for
+negativity weight $\lambda_{\mathrm{neg}}$, or $4\norm{A}_2\norm{A}_F$ at an
+unsigned permutation of a nonnegative input, where the negativity gradient
+vanishes.
+A weight with $\sqrt2\,\lambda_{\mathrm{sparse}}$ above that bound therefore
+makes the permutation a strict local minimum on its determinant component.
+With the published weights $\lambda_{\mathrm{neg}}=0.25$ and
+$\lambda_{\mathrm{sparse}}=0.75$, $\sqrt2\,\lambda_{\mathrm{sparse}}\approx1.061$;
+the bound is 0.603 at signed and 0.482 at unsigned permutations for delta5,
+1.122 and 0.897 for delta2, and 440,785 and 352,628 for raw counts, so the
+condition holds where stated above and is inconclusive elsewhere.
+\end{minipage}\par
+
+
+\paragraph{Pure entrywise L1 on EPG.}
+We also apply the authors' entrywise L1 objective, from their
+hypothesis-free search, to the same raw 46-neuron input, a combination of ours, reusing the exact saved scramble
+and fifty starts, with the same 25,000-iteration and 20-second per-restart
+limits.
+This loss acts on the transformed matrix, whereas the authors' EPG
+objective combines a circular-band penalty with negativity and basis
+sparsity.
+Every neuron permutation has entrywise L1 7,980, so reducing this loss
+requires a representation beyond neuron reordering.
+Only raw counts are fitted: the positive scalar normalization variants
+have the same pure-L1 minimizers, though stopping behavior need not match.
+
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Pure-L1 EPG comparison on one fixed input.
+Counts include the diagonal at the three declared thresholds, after dividing
+entry magnitudes by the common Frobenius norm.
+Retained energy uses cutoff 0.01; diagonal energy is the fraction of squared
+Frobenius energy on the diagonal, without thresholding.
+Mixing is the mean absolute column sum of the orthogonal basis, equal to
+one for a neuron permutation and at most about 6.8 here.
+All L1 values are recomputed on the same raw input, including the earlier
+EPG fit's continuous basis rather than its rounded permutation.}
+\label{tab:epg-entry-l1}
+\begin{tabular}{@{}l r r r r r@{}}
+\toprule
+Basis & L1 & \shortstack{Counts at\\0.001 / 0.01 / 0.05} &
+\shortstack{Retained\\energy} & \shortstack{Diagonal\\energy} & Mixing \\
+\midrule
+Neuron order & 7,980 & 750 / 380 / 138 & 99.2\% & 0.0\% & 1.00 \\
+Naive Schur & 4,794 & 943 / 188 / 37 & 98.1\% & 94.9\% & 5.05 \\
+\shortstack[l]{Symmetric-part\\eigenbasis} & 4,857 & 1,585 / 80 / 36 & 97.9\% & 97.4\% & 5.01 \\
+Earlier EPG fit & 7,981 & 762 / 332 / 150 & 99.8\% & 0.3\% & 3.13 \\
+Selected L1 fit & 4,783 & 987 / 174 / 38 & 98.2\% & 83.9\% & 5.21 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+All fifty new endpoints are valid and stop on minimum step size, without
+iteration or time caps.
+The loss-selected restart 16 has L1 about 4,783, a 40.1\% reduction from
+the original counts but only 0.23\% below naive Schur.
+This reference is one saved LAPACK-order basis on the evaluating machine;
+other valid Schur choices can change L1.
+The Schur reference alone reduces L1 by 39.9\%, accounting for nearly all
+of the selected reduction.
+Only one of the fifty endpoints beats naive Schur; seven beat the
+symmetric-part eigenbasis.
+The valid losses range from about 4,783 to 5,093, with median 4,915.
+This selected gain is small within a variable search on one network,
+not evidence of a general advantage over these references.
+
+The new basis contains strongly mixed neuronal coordinates, and about
+84\% of the transformed squared energy lies on the diagonal.
+These diagonal entries are mode self-terms, not neuronal autapses.
+Lower L1 in the selected representation does not determine a smaller
+thresholded support: at cutoff
+0.001 it retains 987 entries versus 750 in the original matrix.
+At cutoff 0.01 it retains 174 entries, while the symmetric-part basis
+retains 80, with retained energies 98.2\% and 97.9\%, respectively.
+The selected fit's count is lower than Schur only at the middle cutoff.
+These are mode representations; negative transformed entries are not
+evidence for inhibitory EPG synapses, and the permutation-blind objective
+does not identify an anatomical ring order.
+
+The nuclear lower bound is about 2,386, without a claim that it is attainable.
+A sampled single-plane rotation of magnitude 0.01 radians lowers L1 by a
+further 0.038;
+the original selection is retained and the finite scan does not determine
+local minimality.
+All solver stops remain uncertified.
+The identical-input three-start pilots select restart 3 on ARM and 2 on
+x86, with per-start loss differences of about 12 to 21, comparable to the
+11.1 margin over Schur.
+There is no full fifty-start ARM comparison; we report the x86 full run.
+Summed solver time is about 148 seconds; all retrieved files and numerical
+summaries pass independent replay.
+
+\subsection{Our reconstruction of the published optimizer}
+\label{sec:published-optimizer}
+
+The published version names the software, ``Riemannian conjugate gradient
+descent, as implemented in \texttt{PyManopt}'', with PyManopt 2.2.1
+(\pub{line=844}, \pub{line=1287}), and for Appendix~J ``Riemannian
+gradient descent, backtracking line search'' (\pub{line=2404}).
+For the conjugate-gradient fits it prints no line search, coefficient rule
+or vector transport, so we take
+PyManopt 2.2.1's defaults, read from its source, as our reconstruction of
+the published optimizer, the reconstructed optimizer below:
+Hestenes--Stiefel CG clamped at zero, reset to the negative gradient when
+the direction is not a descent direction, and the \texttt{AdaptiveLineSearcher}
+(contraction 0.5, sufficient decrease 0.5, at most 10 backtracks; the first
+trial step $1/\norm{d}$, later trials the remembered step, kept after exactly
+one backtrack and doubled otherwise; a step that raises the cost is
+rejected); for Appendix~J, steepest descent with the
+\texttt{BackTrackingLineSearcher} (contraction 0.5, sufficient decrease
+$10^{-4}$, at most 25 backtracks); on $SO(n)$, QR retraction and a transport
+that returns the stored skew-symmetric factor unchanged.
+Our first full-stage runs used Manopt's Armijo line search with projection
+transport instead (Section~\ref{sec:numerical-observations}, solver profile).
+
+\paragraph{Why the line search matters.}
+The first Blockify runs fell short of the published large-$n$ accuracy
+(Figure~D11 at $1/\sqrt{\mathrm{SNR}}=0.1$, $\tau=0.04$: 0.72, 0.82 and 0.58
+at $n=50$, 75 and 100, against 0.96--0.98 published).
+At the root split of the $n=100$ trees ($K=3$), 20 of 50 trees chose a wrong
+cut, and in each of them no restart at any true cut reached the noise floor
+(success: final masked loss at most 1.2 times the noise floor of the
+realized noise).
+A diagnostic on the saved inputs located
+the cause.
+At one true cut of each of six wrong-root matrices (100 restarts each),
+4 of 600 Armijo restarts succeeded (0.0067) against 123 of 600 under
+PyManopt 2.2.1 (0.205, independent starts).
+On the same 900 starts at $n=100$, a Julia port of the adaptive line search
+with the identity transport reached PyManopt's endpoint (final loss over
+noise floor within $10^{-5}$) in 896 restarts and its success label in all
+900; swapping the transport alone changed the pooled Armijo success rate
+only from 0.0067 to 0.0050 (3 of 600), though 7 of the 600 paired success
+labels changed.
+Replaying every true root cut of the 50 trees with PyManopt (20 restarts per
+cut, as in the runs) reached the noise floor at a true cut in 49 of 50 trees;
+our Armijo runs did so in 30, exactly the trees whose root they chose
+correctly.
+The line search therefore changes which endpoints the restarts reach and
+how often they reach the noise floor, not only how fast; that these
+endpoints are distinct local minima is an inference, since the diagnostic
+tests a loss threshold, not local minimality.
+
+\paragraph{The port and its check.}
+The two line searches are ported in \nolinkurl{src/fit.jl} as
+\texttt{PyManopt\allowbreak Adaptive\allowbreak Linesearch} and
+\texttt{PyManopt\allowbreak Backtracking\allowbreak Linesearch}, each with
+fresh state per solve, and the transport as
+\texttt{Lie\allowbreak Identity\allowbreak Transport}; \texttt{SolverOptions()}
+keeps the earlier Armijo line search as its default.
+On a fixed $n=10$ problem with three starts
+(\nolinkurl{test/test_pymanopt_port.jl}), the loss after 29 line searches
+and the endpoint loss match a committed PyManopt 2.2.1 fixture to
+$10^{-10}$ relative, the iteration counts agree to within 5 (the last,
+roundoff-dominated steps vary between BLAS builds), and a repeated solve
+gives the same endpoint bitwise.
+Four known differences remain, documented in the \texttt{SolverOptions}
+docstring:
+our iteration cap $N$ allows $N$ line searches where PyManopt's conjugate
+gradient allows $N-1$ (on a cap-limited K1 fit the extra search moved the
+motif score by about $2\times10^{-6}$; its steepest descent allows $N$);
+PyManopt's steepest descent takes one more step after its gradient test
+passes than ours (Appendix~J);
+a rejected step re-retracts at step zero, which changes the basis at
+roundoff level before the run stops on the step-size threshold;
+and PyManopt's conjugate gradient tests the start's gradient before its first
+line search, whereas ours tests only after a step, so a start that already
+meets the gradient threshold, unless exactly stationary, takes one step.
+Every published-protocol block that runs Riemannian fits was rerun with the
+port, and these reruns are what the primary comparison reads
+(Section~\ref{sec:published-comparison}); the Armijo runs are kept as a
+solver sensitivity.
+In the rerun, Figure~D11 accuracy is 0.94, 0.98 and 0.96 at $n=50$, 75 and
+100.
+
+\paragraph{Implementation for speed.}
+Algorithm~\ref{alg:speed} is one restart of the reconstructed optimizer as
+the package runs it since 2026-12-30,
+written to show where the time goes.
+Each trial step costs one QR retraction, including the product $Q(\alpha d)$,
+and the products $AQ$ and $Q^\top(AQ)$; each iteration adds one gradient,
+$(AQ)(\partial_T L)^\top+A^\top Q(\partial_T L)$ and $Q^\top G$; all are
+$O(n^3)$.
+Four changes remove work without changing the method.
+[S1] The QR retraction makes the LAPACK calls of Manifolds.jl's in buffers
+owned by the restart and forms the orthogonal factor once; Manifolds.jl
+forms it twice and allocates about five $n\times n$ arrays per call.
+[S2] Manopt's conjugate-gradient step retracts again to the point that the
+line search's accepted trial has just computed, which PyManopt does not;
+the retraction keeps its last inputs and result and copies the result when
+called again with inputs equal entry for entry (signed zeros distinguished).
+[S3] The products $AQ$ and $T=Q^\top(AQ)$ are kept with copies of $A$ and
+$Q$, compared in the same way, so the gradient at the accepted point and the next search's
+starting cost reuse the last trial's products.
+[S4] The Riemannian gradient is formed as PyManopt 2.2.1 forms it,
+$\operatorname{skew}(Q^\top G)$; the earlier path, Manopt's embedded
+objective with Manifolds.jl's projection, solves for $Q^{-1}G$ by LU.
+[S1]--[S3] return the same bits as the earlier code for the same sequence of
+iterations (\nolinkurl{test/test_pymanopt_port.jl} checks the retraction and
+the stored products bitwise).
+[S4] agrees with the earlier conversion for orthogonal $Q$ but differs at
+roundoff, so trajectories can part; the earlier conversion stays selectable,
+\texttt{SolverOptions(gradient\_conversion = :manifolds)}, and every Julia
+result in this record except the benchmark of Section~\ref{sec:benchmark},
+which times this algorithm against PyManopt~2.2.1, was computed with it.
+Manopt's Armijo profile uses the same retraction, cost and gradient.
+
+\begin{algorithm}[tbp]
+\caption{One restart of the reconstructed optimizer as implemented for speed
+(\nolinkurl{src/fit.jl}, \nolinkurl{src/motif.jl}).
+$L(T)$ is the loss of $T=Q^\top AQ$ and $\partial_T L$ its gradient in $T$;
+$\operatorname{skew}(B)=(B-B^\top)/2$; tangent vectors are skew factors
+with the Frobenius inner product.
+Bracketed labels mark the speed changes described in the text.
+Not shown: a nonfinite cost or gradient ends the restart as a recorded
+numerical failure, and the optional time cap, which the published-protocol
+runs leave off, is a further stopping test.}
+\label{alg:speed}
+\begin{algorithmic}[1]
+\Require $A$, loss $L$, start $Q_0\in SO(n)$, cap $N$, thresholds $\varepsilon_g$, $\varepsilon_s$
+\State allocate the restart's $n\times n$ buffers once \Comment{[S1], [S3]}
+\Function{Products}{$Q$} \Comment{[S3]}
+  \If{$(A,Q)$ differs, entry for entry, from the stored pair $(\bar A,\bar Q)$}
+    \State $P\gets AQ$;\; $T\gets Q^\top P$;\; $(\bar A,\bar Q)\gets(A,Q)$
+  \EndIf
+\EndFunction
+\Function{Cost}{$Q$}
+  \State \Call{Products}{$Q$};\; \Return $L(T)$
+\EndFunction
+\Function{Grad}{$Q$}
+  \State \Call{Products}{$Q$};\; $G\gets P(\partial_T L)^\top+A^\top Q(\partial_T L)$
+  \State \Return $\operatorname{skew}(Q^\top G)$ \Comment{[S4]; earlier $\operatorname{skew}(Q^{-1}G)$}
+\EndFunction
+\Function{Retract}{$Q,d,\alpha$} \Comment{[S1], [S2]}
+  \IfThen{$(Q,d,\alpha)$ equals the stored inputs entry for entry}{\Return the stored result}
+  \State $B\gets Q+Q(\alpha d)$;\; Householder QR $B=HR$ (LAPACK \texttt{geqrt})
+  \State \Return $H\operatorname{diag}\bigl(\operatorname{sign}(r_{ii}+\tfrac12)\bigr)$ (LAPACK \texttt{gemqrt}), and store it
+\EndFunction
+\State $Q\gets Q_0$;\; $X\gets\Call{Grad}{Q}$;\; $d\gets-X$;\; $\alpha_{\mathrm{old}}\gets$ none
+\IfThen{$\varepsilon_g=0$ and $X=0$}{\Return $Q_0$} \Comment{exactly stationary start}
+\For{$k=1,\dots,N$}
+  \State $f_0\gets\Call{Cost}{Q}$;\; $s\gets\langle X,d\rangle$ \Comment{[S3]: products of \Call{Grad}{}}
+  \If{$\norm{d}=0$}
+    \State $\alpha\gets0$ \Comment{no trials}
+  \Else
+    \State $\alpha\gets1/\norm{d}$ if $\alpha_{\mathrm{old}}$ is none, else $\alpha_{\mathrm{old}}$;\; $m\gets1$
+    \State $f\gets\textproc{Cost}(\textproc{Retract}(Q,d,\alpha))$
+    \While{$f>f_0+\tfrac12\alpha s$ and $m\le10$}
+      \State $\alpha\gets\alpha/2$;\; $m\gets m+1$;\; $f\gets\textproc{Cost}(\textproc{Retract}(Q,d,\alpha))$
+    \EndWhile
+    \IfThen{$f>f_0$}{$\alpha\gets0$} \Comment{rejected step}
+    \State $\alpha_{\mathrm{old}}\gets\alpha$ if $m=2$, else $2\alpha$
+  \EndIf
+  \State $\sigma\gets\alpha\norm{d}$
+  \State $Q'\gets\Call{Retract}{Q,d,\alpha}$ \Comment{[S2]: the accepted trial, copied${}^{*}$}
+  \State $X'\gets\Call{Grad}{Q'}$ \Comment{[S3]: products of the accepted trial${}^{*}$}
+  \State $\beta\gets\max\bigl\{0,\langle X',X'-X\rangle/(\langle d,X'\rangle-\langle d,X\rangle)\bigr\}$ \Comment{Hestenes--Stiefel}
+  \State $d\gets-X'+\beta d$ \Comment{transport: skew factor unchanged}
+  \IfThen{$\langle X',d\rangle\ge0$}{$d\gets-X'$} \Comment{not a descent direction}
+  \State $Q\gets Q'$;\; $X\gets X'$
+  \IfThen{$\norm{X}_F<\varepsilon_g$ or $\sigma<\varepsilon_s$}{\textbf{stop}}
+\EndFor
+\State \Return $Q$
+\Statex ${}^{*}$After a rejected step ($\alpha=0$) both are computed afresh.
+\end{algorithmic}
+\end{algorithm}
+
+\paragraph{In our runs complex-chain fits stop early, possibly at the kink of the superdiagonal penalty.}
+The authors' penalty for complex chains carries the term
+$w\sum_i\abs{T_{i,i+1}}$ (\pub{line=305}) with weight $w=1$
+(\pub{line=1363}); it is nonsmooth where an entry is zero
+(Section~\ref{sec:limits}), and placing $w$ inside $\lambda L_{\mathrm{Schur}}$
+is our default (G9 in Table~\ref{tab:published-gaps}).
+On them the two line searches bracket the published scores: in Figure~D1
+(25\% complex, noise-free) the Armijo runs score 0.02--0.06 above the
+published means and the rerun 0.04--0.08 below; in Figure~D2 the rerun lies
+0.024--0.085 below at every complex point, and Armijo 0.00--0.06 above,
+except at $n=10$ and 100\% complexity, where both lie below.
+Real chains stay within 0.003 of the published values under both (all six
+noise-free Figure~D1 points agree under the rerun, two under Armijo).
+A same-start check settles which side the reconstructed optimizer is on: on 15 noise-free C2
+matrices ($n=10$, 25, 50; five each, regenerated to roundoff, the planted
+factors exactly) with 10 shared starts, PyManopt 2.2.1 itself (Autograd, \texttt{anp.abs}) and our port end
+within $10^{-10}$ relative in 149 of 150 restarts (one pair ended after
+813 and 945 searches, $10^{-4}$ apart in loss and $2\times10^{-5}$ in score),
+with the same stop in all 150 and the same best-of-10 scores.
+Every restart under all three solvers stops on the step-size threshold
+(median 294 line searches under PyManopt and the port, 470 under Armijo),
+with a chosen-subgradient norm of 0.49--4.43 (median 2.35); at a kink such
+a norm does not show that the point is nonstationary, so these stops are
+uncertified (Section~\ref{sec:numerical-observations}).
+From the same start Armijo ends lower in 150 of 150 restarts.
+That the kink shrinks the steps below the threshold is an inference: the
+final step is not always the largest one that passes the sufficient-decrease
+test.
+Best-of-10 scores, mean over the five matrices, are 0.861, 0.815 and 0.788
+under PyManopt and the port at $n=10$, 25 and 50, and 0.950, 0.903 and
+0.885 under Armijo, against 0.943, 0.889 and 0.848 published.
+So on these matrices the rerun's complex-chain shortfall is what
+PyManopt 2.2.1 does, with the published stopping settings and its default
+algorithmic settings, on this objective as we read it (tested), not a port
+error.
+That the authors' fit differed in a way that avoids the stall, such as a
+smoothed or differently weighted superdiagonal term or another solver
+setting, is an inference we cannot test without their code (G25).
+
+\subsection{Speed against PyManopt 2.2.1}
+\label{sec:benchmark}
+
+We timed the package against the published software stack on the same
+inputs and starts.
+The paper lists Python~3.11 with PyManopt~2.2.1 and its autograd backend,
+NumPy~2.4.6 and SciPy~1.17.1, or Python~3.12.10 (\pub{line=1287}), without
+saying which produced which figure; we used the first, with autograd 1.9.1,
+whose version the paper does not state.
+Inputs were the noise-free C1 real chains, five matrices at each of
+$n=10$, 25, 50, 75, 100 and 125, with ten shared Haar starts per matrix.
+Both sides fit the C1 objective ($\lambda=0.5$, chain mask, real penalty)
+with Hestenes--Stiefel conjugate gradient, PyManopt's adaptive line search
+and QR retraction, at most 50{,}000 iterations, gradient threshold
+$10^{-8}$ and step threshold $10^{-10}$: Julia with the reconstructed
+optimizer of Algorithm~\ref{alg:speed}, Python with PyManopt's
+\texttt{ConjugateGradient}, its 1000-second default time cap lifted.
+The Julia packages were precompiled once when the VM was set up.
+Each of the 60 blocks (one language on one matrix, all its starts) ran as
+its own process, whose timed restarts followed a five-step warm-up on the
+same matrix that compiles the solver for that size; the blocks ran
+one at a time in an order shuffled with a fixed seed, on one VM
+(n2d-standard-8, AMD EPYC 7B13), with single-threaded BLAS: OpenBLAS 0.3.29
+bundled with Julia~1.12.6 and OpenBLAS 0.3.31 in NumPy's wheel.
+We report the solver's own time per restart, summed over a matrix's ten
+starts as in the published run times (\pub{line=1288}).
+GPUs play no part: PyManopt~2.2.1 computes in NumPy, and the published runs
+used CPU nodes only (\pub{line=1288}).
+
+\input{data/benchmark.tex}
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\textwidth]{figures/benchmark-speed.pdf}
+\caption{\textbf{Julia against PyManopt~2.2.1 on the same real chains and
+starts.}
+(A)~Solve time summed over a matrix's ten starts, each matrix (points) and
+the mean (lines), with the published Figure~D1 run-time means (dashed; other
+hardware).
+(B)~Time per line search.
+(C)~PyManopt-to-Julia ratios with 95\% bootstrap intervals over matrices.
+Table~\ref{tab:benchmark} lists the values.}
+\label{fig:benchmark}
+\end{figure}
+
+\paragraph{Results.}
+The package's solver time was shorter at every size
+(Table~\ref{tab:benchmark}, Figure~\ref{fig:benchmark}): summed over the
+starts, about 30 times at
+$n=10$, 8 times at 25, 3.3 times at 50 and about twice at 75 to 125.
+Per line search the ratio falls from 29 to 1.5: PyManopt spends about
+0.74~ms per line search at $n=10$, where ours takes 0.025~ms, and the gap
+narrows as $n$ grows.
+That PyManopt's per-step floor is interpreter and automatic-differentiation
+overhead, and that the $O(n^3)$ products take over at larger $n$, is an
+inference; we did not profile it.
+PyManopt also took somewhat more line searches (median per restart about
+1{,}380 against 1{,}210 at $n=125$), so the ratio of totals exceeds the per-step
+ratio at the larger sizes.
+The mean totals grow with log-log slope 2.63 (95\% interval 2.54--2.71)
+for the package and 1.54 (1.39--1.65) for PyManopt, against 1.48 for the
+published run-time means of Figure~D1; the medians grow with slopes 2.61
+(2.48--2.74) and 1.46 (1.34--1.70), against 1.41 for the Figure~3D centres,
+which we read as medians (Section~\ref{sec:published-comparison}).
+For $n\le100$ PyManopt's mean totals lie between 6\% below and 21\% above the
+Figure~D1 means and its medians 5--18\% above the Figure~3D centres; at
+$n=125$ they are 1.65 and 1.43 times the published values, and one matrix
+took 226~seconds.
+So on one machine PyManopt grows like the published run times while the
+package grows faster.
+For the benchmarked versions this establishes an implementation effect on
+the growth.
+That it also accounts for the steeper growth of our earlier run times
+(Section~\ref{sec:published-comparison}) is an inference: those runs used
+older code, before the changes of Algorithm~\ref{alg:speed}, on Intel Ice
+Lake VMs with 32 processes each, and the published runs used AMD EPYC~9654
+nodes (\pub{line=1288}).
+Outside the solver, a \texttt{fit\_motif} call added a median of 0.1--3.4~ms
+per restart; the calls that first met a stopping reason in their process
+(each process's first call, and at $n=10$ the first stop on the gradient
+threshold) added 0.07--0.15~seconds, presumably compilation of code first
+reached there (an inference), and all others at most 7.2~ms.
+Inside the solver no such cost appears: the first timed restart's time per
+line search was 0.99--1.34 times the median of the other nine in each
+block.
+Package loading took a median 4.7~seconds per Julia process and the warm-up,
+the first fit of the process, 10.4~seconds (9.9--10.9), almost all of it
+compilation since five line searches take milliseconds; PyManopt loaded in
+0.3~seconds and its warm-up took about 0.01~seconds.
+A whole block of ten starts at $n=10$ took 26.5~seconds of process time in
+Julia against 1.9 in Python, and at $n=125$ 71.6 against 104.2.
+Within one Julia process, a fit at a further new size compiles again only
+the methods specialized on \texttt{Rotations(n)}, which carries $n$ as a
+type parameter; the benchmark, one size per process, does not measure that
+cost.
+Two stopping differences remained: PyManopt's cap allows one fewer line
+search and it tests the start's gradient before searching; neither applied,
+as no restart came near the cap or started stationary.
+
+\paragraph{Endpoints.}
+Of the 300 paired restarts, 280 end with final losses within $10^{-8}$
+relative and 290 with the same stop; none reached the iteration cap.
+Nine of the other 20, at $n=10$, stopped on the gradient threshold with
+losses near $10^{-16}$, where their relative differences say little; in
+eleven at $n\ge75$ the trajectories parted
+and ended at different points, five of them more than $10^{-3}$ apart in
+relative loss, the lower loss on the package's side in six and PyManopt's in
+five.
+The best of the ten starts has the same motif score, to $3.5\times10^{-5}$,
+on all 30 matrices.
+
+\subsection{Comparison with the published results}
+\label{sec:published-comparison}
+\input{data/published-comparison-macros.tex}
+
+Every count, table and figure in this subsection is generated from the run
+summaries (\PubCmpSummaries{} summaries, of blocks \PubCmpBlocks, optimizer
+\PubCmpOptimizer{} for every Riemannian fit) and the published readings; the
+interpretation quotes values from those tables and from
+\nolinkurl{data/published-comparison.csv}.
+The Armijo summaries of the earlier full stage
+(\nolinkurl{data/solver-armijo/}) enter only the solver sensitivity and
+the Armijo column of Table~\ref{tab:blockify-sizes}.
+Readings: \nolinkurl{data/published-readings.json}.
+The runs of the primary comparison, finished on
+2026-12-27, completed every planned unit.
+The greedy increment (matrices 11--50 at $n\geq75$) did not fit the remaining compute budget and was dropped, so greedy at $n\geq75$
+rests on the first 10 matrices of each condition.
+
+\paragraph{What is compared.}
+Our runs of the published protocols are matched, wherever they give an
+estimate, to the points read from the published figures and to the
+text-stated values.
+The run blocks follow the published protocols, with the generators of
+Section~\ref{sec:published-generators}, the searches of
+Section~\ref{sec:searches} and the hypothesis-free search of
+Section~\ref{sec:published-hypothesis-free}.
+A published point is matched to our statistic for the same panel, series,
+condition and $x$, from the run block that implements its protocol.
+Each point comes from one block; rows bind to their block through the
+runner's block family (a block with its droppable increment), so blocks that
+share group names, such as B1 and B2, are never mixed.
+The comparison reads only the full-stage summaries made under the
+reconstructed optimizer (Section~\ref{sec:published-optimizer}) and the greedy stage,
+which uses no line search; one comparison export never mixes optimizers,
+so the first full stage, run under the Armijo line search, enters only the
+solver sensitivity below and the Armijo column of
+Table~\ref{tab:blockify-sizes}, and the pilot, a reduced first run of the
+blocks used to plan the full stage, enters neither.
+Our centre, count and 95\% percentile bootstrap interval (10,000 resamples
+over matrices) are the summary's own, and each is recomputed from the
+per-matrix rows behind it, the interval with the summary's seed, before use;
+AUC ratios are recomputed, with their intervals, from the per-matrix
+accuracies over exactly the 13 published levels.
+The sample is the runner's: where the published text states a sample count
+other than our block's, the summary labels the first matrices by index
+(G22): 10 for the naive basis of Figure D3, 49 for Figure D4 at $n=50$,
+$\beta=10$, and 40 for Figure D5 at $\beta=1$, $n=50$,
+$1/\sqrt{\mathrm{SNR}}=0.39$, with the all-matrix value listed beside them;
+the $\lambda=0.5$ chain points of Figures 3E and D13 and the weight-1 curve of
+Figure D3, borrowed from the 50-matrix blocks, take their first 25 matrices,
+and the random-start curves of Figures K1D--E the first 10.
+Run-time totals require the published number of restarts per matrix
+(10, or 20 for Figures D2 and D3; Blockify and known-$K$ times in
+Figure~D11 sum the visited nodes, each with 20 restarts per cut), and the
+pilot's single greedy order at $n=125$ is not compared with the published
+totals of ten.
+The settings comparison of Figures K1F--G needs K1-increment summarized
+together with its main runs (C1, B1, M1), because pairs form within one
+summary, and both sizes, $n=50$ and 125, for the pooled mean.
+
+\paragraph{Which statistic.}
+Each comparison uses the statistic as drawn, which is not always the
+captioned one.
+In Figure 3B the SchurMO centre at $n=10$ equals 1 while a quarter of the
+scores lie below 0.99, which no mean can do; Figures 3B--3C share their
+bands with Figure D1 but not their centres, so we compare medians in both,
+with the captioned mean beside them (an inference).
+Figure 3D shares its bands with the run-time panels of Figure D1
+but not its centres; we compare medians there too, a conditional inference.
+The score bands of Figure D1 are the Figure 3B--3C interquartile bands,
+not the captioned SEM, so its spreads are compared as IQR.
+The Figure 3E bands are 1.9 times as wide as the Figure D13 error bars at
+the same centres, although both captions state the SEM; each panel is
+compared with its own band, and the ratio of our SEM to each drawn
+half-width is listed (column \texttt{spread\_ratio}).
+Figures 5D--5E do not state $n$ (G5); their $\tau=0.04$ curve at
+$1/\sqrt{\mathrm{SNR}}=0.1$ equals Figure D11 at $n=25$, so $n=25$ is
+primary, with $n=50$ and the pool of $n=25$ and 50 beside it (the
+Figure~5E AUC inset has no pooled value).
+Table D2 gives a motif score of 0.995 as the BandSearch success criterion
+(\pub{line=1470}), and the paper defines the motif score against the true
+support (\pub{line=358}); we read the two together as a success test against
+the true support during the search, our interpretation.
+Algorithm 1's own candidate-band loss test (\pub{line=957}) runs beside it on
+the same fits as the alternative.
+Figure 4C bars are compared as mean widths over successful searches
+(G14) under the true-support test, with the candidate-band test beside
+them, and for both the recovery rates, failures and fractions the figure
+does not draw, true widths the search cannot return flagged;
+earlier summaries hold only the candidate-band search
+and supply only the alternative.
+Figure D7 is compared through the true-support score of the power-of-two
+sweep pooled over $n$ (G21), with the candidate-band score beside it;
+and Figures 5B--5C and D10 with the mask-only fit, the $\lambda=0.5$ fit
+beside it (G1).
+
+\paragraph{Agreement rule.}
+Vector readings are exact to within $2.2\times10^{-5}$ of the span on
+linear axes and $5.1\times10^{-5}$ relative on logarithmic axes, and the
+raster readings of Figure K1 to within two pixels or the bound a visual
+reading states (\nolinkurl{data/published-readings.json}).
+A point \emph{agrees} when our interval overlaps the published value plus or
+minus its reading uncertainty, and \emph{differs} otherwise;
+with fewer than two matrices or no interval it has \emph{no interval}.
+The difference is also given in units of the drawn published spread
+(the IQR width, or the SEM half-width; none where the statistic of the
+drawn bars is unstated).
+The rule is descriptive, not a replication test.
+The published value is itself an estimate from other matrices: for
+independent, approximately normal estimates with standard errors
+$s_{\mathrm{o}}$ (ours) and $s_{\mathrm{p}}$ (published) and reading
+allowance $u$, an exact replication agrees with probability about
+$2\Phi\bigl((1.96\,s_{\mathrm{o}}+u)/\sqrt{s_{\mathrm{o}}^2+s_{\mathrm{p}}^2}\bigr)-1$,
+83\% for equal standard errors and $u\ll s$, 96\% for $u=s$.
+Deterministic outcomes (the one-block negative control) agree always;
+bounded scores near 1, discrete accuracies and degenerate intervals depart
+from the approximation, and points that share matrices are not independent.
+Absolute run times are informational (different hardware and language);
+the greedy-to-SchurMO time ratio per $n$ (paired over matrices) and the
+log-log slope of each run-time curve over the sizes both sides have, with
+the reading bounds propagated, are compared instead.
+Text-stated values become statements about the corresponding points.
+Explicit inequalities are exact as printed; approximate values and ranges
+carry half a unit of their last printed digit; a value stated for a set of
+points is compared with the mean of their centres.
+A statement is \emph{consistent} when our centres satisfy it and
+\emph{consistent within interval} when the most favourable end of each
+point's interval does; it gets no verdict while any of its points lacks an
+interval or a match, except the direct checks of exact quantities (the
+Figure~4C success fractions, the Figure~D9 block counts, the worst K1
+score change and the count of cap stops), which are judged on our values
+alone, a missing published reading never removes one of our
+points, absolute run times stay informational, and each statement is also
+checked against the published readings.
+
+\paragraph{Coverage and agreement.}
+Of \PubCmpPoints{} published points (run times apart),
+\PubCmpMatched{} are matched: \PubCmpAgree{} agree and \PubCmpDiffers{}
+differ, with \PubCmpNoInterval{} lacking an interval; \PubCmpUnmatched{} are
+not yet matched.
+Our run times exist for \PubCmpTimesMatched{} of \PubCmpTimes{} published
+run-time points.
+Of \PubCmpText{} text-stated values (absolute run times apart),
+\PubCmpTextVerdicts{} have a verdict (\PubCmpTextConsistent{} consistent,
+\PubCmpTextWithin{} consistent within interval, \PubCmpTextInconsistent{}
+inconsistent); \PubCmpTextNoInterval{} lack intervals, \PubCmpTextIncomplete{}
+are incomplete, \PubCmpTextUnmatched{} are not yet matched and
+\PubCmpTextNotCompared{} are not comparable statements
+(Tables~\ref{tab:published-comparison-overview}
+and~\ref{tab:published-comparison-text}).
+
+\paragraph{Solver sensitivity.}
+\input{data/published-comparison-solver.tex}
+The same protocols run under the Armijo line search
+(Section~\ref{sec:published-optimizer}) and exported the same way
+(\nolinkurl{data/solver-armijo/}) give the solver sensitivity of
+Table~\ref{tab:solver-sensitivity}, paired point by point.
+Of the \SolverSensPoints{} points both exports estimate from the same
+matrices (run times and the greedy and naive points apart;
+the \SolverSensUnequalSamples{} Figure~J1 points at $n=150$ are left out
+because the J increment ran in one pass only, while Figure~4C mean widths,
+whose counts are numbers of successful searches, are paired whatever their
+counts),
+\SolverSensAgreePrimary{} agree with the published value under the
+reconstructed optimizer and \SolverSensAgreeSensitivity{} under the Armijo line search;
+\SolverSensChanged{} change class.
+The \SolverSensFixed{} greedy and naive-Schur points, which involve no line
+search, agree to roundoff between the two exports, a check that both read
+the same inputs.
+The median ratio of paired run-time totals (SchurMO, Blockify and known
+$K$), reconstructed optimizer over Armijo, is \SolverSensTimeRatio{}.
+
+\paragraph{Reported sensitivities.}
+\input{data/published-sensitivity.tex}
+Three findings of the pilot are reported beside the primary comparison
+without changing it.
+\emph{Modular block sizes.}
+The naive Schur score of modular matrices depends strongly on the block-size
+rule (Table~\ref{tab:sensitivity-naive-sizes}): at $K=3$, $n=50$ it is 0.463
+under G3, 0.395 with equal sizes and 0.525 with minimum size 1.
+Our naive means in Figure~D10 lie below the published ones at $K=3$
+(0.481 and 0.457 against 0.571 and 0.531 at $n=25$ and 50), and the rules
+with smaller blocks come closest (0.549 and 0.525 with minimum size 1), so
+the published generator probably allows smaller blocks than G3 (an
+inference); at $n=10$, $K=3$ the published 0.705 exceeds every rule tested.
+\emph{Greedy angles.}
+Refining each $2\times2$ block's angle under the full complement mask, with
+the order fixed, raises the mean greedy score by up to 0.0511, by a median
+0.020 under noise (0.015--0.029 for the middle 80\% of conditions) and by
+up to 0.0155 without it (Table~\ref{tab:sensitivity-greedy-angles}); the shortfall of our greedy
+runs on bands (Figure~4B: 0.010--0.033 below the published medians) is of
+that size, so a different angle search could explain it (an inference).
+\emph{Modular fit with the true blocks.}
+Beside the mask-only primary (G1), the $\lambda=0.5$ fit with the lower
+off-block mask and the real penalty (10 matrices, $K=3$) agrees with the
+published Figures~5B, 5C and~D10 at 15 of its 24 points.
+Without noise both readings lie within about 0.01 of the published values;
+at $1/\sqrt{\mathrm{SNR}}=0.1$ the mask-only fit scores 0.958--0.964 for
+$n\geq 50$ against 0.993--0.997 published, while the $\lambda=0.5$ fit
+scores 0.990--0.995.
+So under noise the published modular fits behave like the $\lambda=0.5$
+reading, not the mask-only one (an inference from point values; the check
+has 10 matrices).
+
+\paragraph{Per-matrix outcomes.}
+\input{data/published-outcomes.tex}
+Three tallies that the published figures do not draw come from the same
+summaries.
+\emph{Chains against greedy.}
+Blocks C1 and G generate each matrix from the same base seed and source
+identity, so SchurMO, greedy and naive Schur are compared on the same real
+chains (Table~\ref{tab:chain-pairs}, \cref{C-fig:chain-pairs}), with
+SchurMO at the published weight $\lambda=0.5$; the $\lambda$ sensitivity
+(block C6) is not paired here.
+SchurMO scores above naive Schur on all 540 pairs.
+Against greedy the outcome depends on noise and size.
+With noise ($1/\sqrt{\mathrm{SNR}}=0.1$ and 0.32) SchurMO scores higher on
+every pair, by 4.16 to 33.13 percentage points in signal score, the score of
+the noise-free matrix that the comparison uses.
+Without noise greedy scores higher on 16 of 50 matrices at $n=10$, where 33
+pairs tie with both scores within $10^{-15}$ of 1, and on 37 of 50 at $n=25$
+(median difference $-1.37$ points); SchurMO scores higher on all 50 at
+$n=50$ and on all 10 at each larger size.
+The earlier comparison on the saved inputs (Table~\ref{tab:mixed-cohort}:
+25 matrices per size, greedy with adjacent swaps and 20 block orders, the
+Armijo line search) found SchurMO above greedy on every pair at $n=25$
+and 50.
+Between the two, the mean SchurMO scores changed little (0.978 and 0.966
+then, 0.970 and 0.962 now), whereas the greedy means rose from 0.857 to
+0.983 at $n=25$ and from 0.807 to 0.916 at $n=50$
+(Table~\ref{tab:published-comparison-3B}, caption-mean rows).
+The greedy neighbourhood and order budget, the line search and the matrices
+all changed, so the comparison does not isolate which change raised greedy.
+\emph{Width search.}
+Table~\ref{tab:band-outcomes} splits the 350 noise-free searches by the
+width returned.
+Under the true-support test 251 return no width, 59 a narrower width and 40
+the planted width; none returns a wider one.
+Under the candidate-band test 14 return no width, 111 a narrower, 47 the
+planted and 178 a wider width.
+The two tests return the planted width about equally often (40 and 47
+searches) but fail at very different rates (251 and 14).
+The true-support test needs the generating pattern, which only synthetic
+data supply; the candidate-band test uses only the tested band.
+A narrower width is not by itself an error, as the authors also remark
+(\pub{line=1490}): a test accepts any width whose fit passes it, and the
+generator allows tighter bands.
+The 25 searches at $n=25$ with planted width 10 cannot return that width
+(Section~\ref{sec:searches}).
+\emph{Blockify block sizes.}
+At $1/\sqrt{\mathrm{SNR}}=0.1$ and $K=3$, Algorithm~3's normalized rule
+(accept a split whose normalized loss is below the tolerance) returns the planted block sizes on 49 of 50 matrices at $n=75$ and 48 of 50
+at $n=100$ under the reconstructed optimizer, and on 41 and 29 under the Armijo
+line search (Table~\ref{tab:blockify-sizes};
+at $n=100$ Section~\ref{sec:published-optimizer} finds a wrong root cut in
+20 of the 50 Armijo trees).
+Our test that accepts a split exactly when the raw off-block fraction of
+the chosen cut is at most the tolerance, the main text's necessary condition
+(\pub{line=430}) applied to the observed matrix rather than the noise-free
+one, returns on the same trees the planted sizes on
+none: it accepts splits down to blocks near the minimum size, a median of 11
+blocks at $n=75$ and 15 at $n=100$.
+The bound after \eqref{eq:split-normalized} makes the raw off-block
+fraction at most half the normalized loss, so at one tolerance the raw test
+accepts every split that the normalized test accepts; that it accepts so many
+more here is an empirical outcome on these matrices, not a consequence of the
+bound.
+
+\paragraph{Interpretation.}
+The comparison reproduces the main published results for real chains,
+bands of known width and Blockify, and it departs in five places: bandwidth
+search, complex chains, modular fits with the true blocks, greedy on bands
+and run-time scaling, with identified or candidate causes for all but
+bandwidth search and part of Figure~D3.
+\emph{Reproduced.}
+SchurMO on real chains and bands (Figures~3B--3C, 3E, 4B, D4, D5) lies
+within 0.01 of the published centres (within 0.0035 in Figures~3B--3C, 4B
+and D4); the points classed as differing there lie that close but outside
+our intervals, which are of similar width.
+The width-search sweep (Figure~D7) agrees at 12 of 15 points.
+Blockify (Figures~5D, 5E, D9, D11) has a median difference of zero, with
+33 of 39 points of Figure~5D and 72 of 84 Blockify points of Figure~5E in
+agreement; after the line-search change its large-$n$ accuracy matches
+(Section~\ref{sec:published-optimizer}).
+The hypothesis-free search (Figure~J1) reproduces the published L1 ratios
+to within 0.01 at 61 of 72 points (at most 0.025), and the statement that
+the L1 ratio lies in 0.62--0.98 for $d\geq0.2$ misses by 0.008 (0.612);
+the L0 ratios depart more, within 0.01 at 27 of 72 points and by up to 0.29
+(at $n=25$, $d=0.15$, planted start: 1.356 against 1.650).
+The best-of-$k$ curves of Figure~K1 lie within 0.03 of the published ones.
+\emph{Bandwidth search} (Figure~4C) does not reproduce.
+Under the true-support test, 251 of 350 searches fail, all 75 at
+$n=100$, so 7 of the 14 bars have no estimate; under Algorithm~1's
+candidate-band test the searches rarely fail but return widths far above
+the true one for true widths 2 and 4 (27.5 against 2 at $n=100$), whereas
+the paper states that its searches return widths at or below the true ones.
+Its own first bar ($n=10$, true width 2) reads 2.08, above the true width
+(Table~\ref{tab:published-comparison-4C}; the figure check of
+Table~\ref{tab:published-comparison-text} flags the statement); the bar's
+statistic is unstated (G14), so we infer no individual published outcome
+from it.
+Table~\ref{tab:band-outcomes} gives the outcomes of every search under both
+tests.
+The fits at the true width score as published (Figures~4B, D4), so the
+published success rule, not the fits, is the likely difference (an
+inference; G14, and our reading of the success test above).
+\emph{Complex chains} (Figures~D1 complex, D2) score 0.04--0.08 and
+0.02--0.08 below the published values, and the D2 statement fails (median
+0.768 against at least 0.80).
+On the 15 noise-free matrices checked, PyManopt itself gives the same low
+scores, every fit ending early on the step-size threshold
+(Section~\ref{sec:published-optimizer}, G25); that the same holds across
+these figures, and that the kink of the superdiagonal penalty causes it,
+are inferences.
+Figure~D3 departs in shape, not only in level: at $n=100$ our scores peak
+at weight 0.1 (0.876) and fall to 0.769 at weight 1, whereas the published
+ones rise with the weight (0.754 to 0.825; also at $n=50$ and 125, but not
+at $n=10$, 25 and 75), so both D3 statements fail (0.769 and 0.702 against 0.83 and
+0.75 at $n=100$).
+A stall that worsens as the kink grows would lower the larger weights (an
+inference).
+Weight 0 has no kink: there we score 0.67--0.72 against 0.746--0.975
+published, and 56\% of our restarts stop at the 10,000-iteration cap (none
+at weights 0.1 and 0.5), as the paper reports for its own runs (``Without
+$\ell_1$, most restarts reach the iteration limit'', \pub{line=1413}); the
+cap alone therefore does not explain the gap, which is unresolved.
+\emph{Modular with the true blocks} (Figures~5B, 5C, D10): all three
+methods mostly score below the published values, in Figure~D10 SchurMO by a
+median 0.034, naive by 0.086 and greedy by 0.070 (exceptions include naive
+at $K=3$, $n=125$ and SchurMO at $n=25$ in Figure~5B); the block-size and $\lambda=0.5$ sensitivities
+above suggest both the generator (G3) and the fit (G1) differ from the
+authors'.
+\emph{Greedy} scores below the published bands, 0.010--0.033 in Figure~4B
+and by a median 0.020 in Figure~D4, so the statement that its median at
+$n=125$ lies in 0.69--0.79 fails (0.668); on chains it is mixed (Figure~D1: median difference $+0.003$),
+and the greedy-angle sensitivity is of the size of the band shortfall.
+Matrix by matrix, greedy scores above SchurMO on 37 of 50 noise-free chains
+at $n=25$ and 16 of 50 at $n=10$, where 33 tie, and below it on every other
+real chain (Table~\ref{tab:chain-pairs}).
+\emph{Run times} are informational in absolute terms; the log-log slopes of
+our run-time curves are 0.5--1.4 steeper than the published ones
+(Figures~D2, D3, D6), and the greedy-to-SchurMO time ratios are larger at
+38 of 47 points,
+consistent with different implementations and hardware rather than with a
+different algorithm (an inference); on real chains the benchmark of
+Section~\ref{sec:benchmark} supports the implementation part, since
+PyManopt~2.2.1 on our hardware grows like the published curve.
+Of the drawn-statistic inferences, our SchurMO medians agree with all six
+points of Figure~3B and of Figure~3C, consistent with reading those centres
+as medians.
+The remaining failed text statements concern small margins: the modular
+best of 10 at $n\geq75$ (0.994 against at least 0.998), the chain
+naive-start best of 10 at $n=50$ (0.956 against 0.976), the band worst
+change at 500 iterations ($-0.0098$ against $-0.011$), cap stops outside
+$\beta=10$, $n=125$ (four conditions), and the greedy chain mean at
+$n=125$, $1/\sqrt{\mathrm{SNR}}=0.32$ (0.592 against 0.62)
+(Table~\ref{tab:published-comparison-text}).
+
+\input{data/published-comparison.tex}
+
+\begin{figure}[!p]
+\centering
+\includegraphics[width=\textwidth]{figures/published-overview.pdf}
+\caption{\textbf{Our statistics against the published readings}, every
+matched point (primary statistic), coloured by figure, with our 95\%
+bootstrap intervals and the identity line.
+Right: absolute run times, informational.}
+\label{fig:published-overview}
+\end{figure}
+
+\begin{figure}[!p]
+\centering
+\includegraphics[width=\textwidth]{figures/published-fig3.pdf}
+\caption{\textbf{Figure 3B--E}: published readings (open markers, drawn
+bands) and ours (filled markers, 95\% bootstrap intervals).}
+\label{fig:published-fig3}
+\end{figure}
+
+\begin{figure}[!p]
+\centering
+\includegraphics[width=\textwidth]{figures/published-fig4.pdf}
+\caption{\textbf{Figure 4B--C}, as Figure~\ref{fig:published-fig3}.}
+\label{fig:published-fig4}
+\end{figure}
+
+\begin{figure}[!p]
+\centering
+\includegraphics[width=\textwidth]{figures/published-fig5.pdf}
+\caption{\textbf{Figure 5B--E} and the inset of 5E, as
+Figure~\ref{fig:published-fig3}; ours at $n=25$.}
+\label{fig:published-fig5}
+\end{figure}
+
+\begin{figure}[!p]
+\centering
+\includegraphics[width=\textwidth]{figures/published-d1.pdf}
+\caption{\textbf{Figure D1}, as Figure~\ref{fig:published-fig3}.}
+\label{fig:published-d1}
+\end{figure}
+
+\begin{figure}[!p]
+\centering
+\includegraphics[width=\textwidth]{figures/published-d2.pdf}
+\caption{\textbf{Figure D2}, as Figure~\ref{fig:published-fig3}.}
+\label{fig:published-d2}
+\end{figure}
+
+\begin{figure}[!p]
+\centering
+\includegraphics[width=\textwidth]{figures/published-d3.pdf}
+\caption{\textbf{Figure D3}, as Figure~\ref{fig:published-fig3}.}
+\label{fig:published-d3}
+\end{figure}
+
+\begin{figure}[!p]
+\centering
+\includegraphics[width=\textwidth]{figures/published-d4.pdf}
+\caption{\textbf{Figure D4}, as Figure~\ref{fig:published-fig3}.}
+\label{fig:published-d4}
+\end{figure}
+
+\begin{figure}[!p]
+\centering
+\includegraphics[width=\textwidth]{figures/published-d5.pdf}
+\caption{\textbf{Figure D5}, as Figure~\ref{fig:published-fig3}.}
+\label{fig:published-d5}
+\end{figure}
+
+\begin{figure}[!p]
+\centering
+\includegraphics[width=\textwidth]{figures/published-d6.pdf}
+\caption{\textbf{Figure D6}, as Figure~\ref{fig:published-fig3}.}
+\label{fig:published-d6}
+\end{figure}
+
+\begin{figure}[!p]
+\centering
+\includegraphics[width=\textwidth]{figures/published-d7.pdf}
+\caption{\textbf{Figure D7}, as Figure~\ref{fig:published-fig3};
+ours pooled over $n$.}
+\label{fig:published-d7}
+\end{figure}
+
+\begin{figure}[!p]
+\centering
+\includegraphics[width=\textwidth]{figures/published-d9.pdf}
+\caption{\textbf{Figure D9} (mean number of blocks), as
+Figure~\ref{fig:published-fig3}.}
+\label{fig:published-d9}
+\end{figure}
+
+\begin{figure}[!p]
+\centering
+\includegraphics[width=\textwidth]{figures/published-d10.pdf}
+\caption{\textbf{Figure D10}, as Figure~\ref{fig:published-fig3}.}
+\label{fig:published-d10}
+\end{figure}
+
+\begin{figure}[!p]
+\centering
+\includegraphics[width=\textwidth]{figures/published-d11.pdf}
+\caption{\textbf{Figure D11}, as Figure~\ref{fig:published-fig3};
+our run times sum the BestSplit seconds of the visited nodes.}
+\label{fig:published-d11}
+\end{figure}
+
+\begin{figure}[!p]
+\centering
+\includegraphics[width=\textwidth]{figures/published-d13.pdf}
+\caption{\textbf{Figure D13}, as Figure~\ref{fig:published-fig3};
+energy panels show the total outside the motif, on which the published
+error bars sit.}
+\label{fig:published-d13}
+\end{figure}
+
+\begin{figure}[!p]
+\centering
+\includegraphics[width=\textwidth]{figures/published-j1.pdf}
+\caption{\textbf{Figure J1}, as Figure~\ref{fig:published-fig3}.}
+\label{fig:published-j1}
+\end{figure}
+
+\begin{figure}[!p]
+\centering
+\includegraphics[width=\textwidth]{figures/published-k1.pdf}
+\caption{\textbf{Figure K1}, as Figure~\ref{fig:published-fig3};
+the published SEM bands of panels A--E are not read.}
+\label{fig:published-k1}
+\end{figure}
+\clearpage
+
+\section{Detailed analysis of the sparsification results}
+\label{sec:detailed-analysis}
+
+With a known reference, we separately investigate whether it minimizes
+the chosen objective and whether the search reaches its value.
+The selected optimizer endpoint has lower L1 than planted in 14 of the
+20 directed inputs.
+More complete minimization of that same loss cannot make the planted matrix
+a global solution for those inputs.
+Signed relabeling cannot explain the loss difference, although unweighted
+graph equivalence remains a separate question.
+The other six searches do not reach the known planted value; that shortfall
+does not show the reference is optimal, so objective mismatch and search
+failure can coexist.
+The symmetric controls also do not reach the global values available from
+ordinary Schur decomposition.
+Those outcomes show limits of this finite CG search, not impossibility of
+finding better representations.
+A planted-basis rotation in one of the six above-planted cases also lowers
+its reference loss, so objective mismatch and search shortfall coexist there.
+At least fifteen of the twenty inputs now have an explicit representation
+with lower L1 than planted.
+
+Recovery therefore needs evidence beyond the optimized scalar.
+Lower L1 can coexist with more entries above a declared threshold; a high
+true-support energy score can coexist with missing true edges.
+Permutation invariance complicates comparisons, as the authors point out in
+their \href{https://openreview.net/forum?id=8gcHRPsjr5&noteId=cuqhXZdTlt}{public comment}, and the
+published Appendix~J notes that the full set of invariances of the L1
+objective is unknown (\pub{line=2429}).
+We add that unequal L1 values can already exclude exact weighted recovery by
+signed relabeling without solving general graph matching.
+Our candidate basis alignment remains a useful diagnostic rather than an
+exhaustive test of equivalence.
+Norms, counts, retained energy, support errors and weight errors answer
+different questions and should be interpreted together.
+Some inputs reduce both L1 and thresholded count below the planted values;
+disagreement between those summaries is not the only reason recovery can fail.
+The explicit fan compression goes further: it minimizes both L1 and exact
+edge count for the planted operator while changing its graph.
+Independent lower bounds and known solutions can support objective accuracy
+in special cases, as in the size-10, density-0.10, trial-3 L1 input,
+without resolving the scientific meaning of the recovered representation.
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}

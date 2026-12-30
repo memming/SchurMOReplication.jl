@@ -1,0 +1,188 @@
+blocks = 60
+first_blocks = ["pymanopt:n125_t1", "julia:n75_t2", "julia:n100_t3", "pymanopt:n125_t3", "pymanopt:n10_t3", "julia:n10_t3"]
+
+[bootstrap]
+interval = "percentile 95%, over matrices"
+resamples = 10000
+seed = 20261230
+
+[endpoint_agreement]
+pairs = 300
+rel_loss_diff_max = 0.21161222061104443
+rel_loss_diff_median = 1.16591072089998e-13
+same_stop = 290
+within_1e-4 = 287
+within_1e-8 = 280
+
+[overheads.julia]
+call_overhead_ms_median_by_n = [0.0989999999999997, 0.20550000000000082, 0.4735000000000017, 0.9789999999999799, 1.7440000000000788, 3.4354999999999247]
+first_restart_per_step_ratio_range = [0.9868246734780227, 1.3423270440251573]
+first_stop_call_overhead_seconds_range = [0.07350699999999999, 0.147921]
+load_seconds_median = 4.7165
+other_call_overhead_ms_max = 7.223999999999897
+process_seconds_mean_by_n = [26.518, 26.6096, 28.0074, 32.2966, 41.891000000000005, 71.6442]
+untimed_process_seconds_median = 10.966097500000007
+untimed_process_seconds_range = [9.864655, 11.935873999999998]
+warmup_seconds_median = 10.376999999999999
+warmup_seconds_range = [9.93, 10.882]
+
+[overheads.pymanopt]
+call_overhead_ms_median_by_n = [0.051999999999996493, 0.0640000000000085, 0.09900000000001574, 0.18099999999998673, 0.3150000000005093, 0.62400000000018]
+first_restart_per_step_ratio_range = [0.9833151009799966, 1.0514708890865012]
+first_stop_call_overhead_seconds_range = [5.000000000000837e-5, 0.0009159999999992507]
+load_seconds_median = 0.293
+other_call_overhead_ms_max = 3.056000000000836
+process_seconds_mean_by_n = [1.859, 3.5088, 6.4392, 13.931799999999999, 30.8464, 104.17720000000001]
+untimed_process_seconds_median = 0.15036700000000014
+untimed_process_seconds_range = [0.08660200000000007, 0.31196399999999613]
+warmup_seconds_median = 0.0125
+warmup_seconds_range = [0.006, 0.038]
+
+[[per_n]]
+julia_line_searches_median = 185.5
+julia_per_line_search_ms = 0.025002163833075734
+julia_total_max = 0.058574
+julia_total_mean = 0.04852920000000001
+julia_total_median = 0.049434
+julia_total_min = 0.038622000000000004
+matrices = 5
+n = 10
+pymanopt_line_searches_median = 187.0
+pymanopt_per_line_search_ms = 0.7367459453910901
+pymanopt_total_max = 1.7637429999999998
+pymanopt_total_mean = 1.4354757999999999
+pymanopt_total_median = 1.4394840000000002
+pymanopt_total_min = 1.1962409999999999
+ratio_per_line_search = 29.46446200424112
+ratio_per_line_search_ci = [28.345574968415413, 30.443318103842216]
+ratio_total = 29.62355598334022
+ratio_total_ci = [28.499109297352543, 30.506924903491438]
+restarts_per_matrix = 10
+[[per_n]]
+julia_line_searches_median = 334.5
+julia_per_line_search_ms = 0.0988453323609085
+julia_total_max = 0.49582899999999996
+julia_total_mean = 0.37948699999999996
+julia_total_median = 0.366593
+julia_total_min = 0.316386
+matrices = 5
+n = 25
+pymanopt_line_searches_median = 351.5
+pymanopt_per_line_search_ms = 0.8156728665785997
+pymanopt_total_max = 3.969197
+pymanopt_total_mean = 3.0873218000000002
+pymanopt_total_median = 2.984836
+pymanopt_total_min = 2.5742320000000003
+ratio_per_line_search = 8.205765864445716
+ratio_per_line_search_ci = [7.999955350575785, 8.490992519434112]
+ratio_total = 8.144391872628676
+ratio_total_ci = [8.064950055890998, 8.218468702147415]
+restarts_per_matrix = 10
+[[per_n]]
+julia_line_searches_median = 495.5
+julia_per_line_search_ms = 0.33379129194998897
+julia_total_max = 2.2031579999999997
+julia_total_mean = 1.8261053999999999
+julia_total_median = 1.8295240000000002
+julia_total_min = 1.37383
+matrices = 5
+n = 50
+pymanopt_line_searches_median = 524.5
+pymanopt_per_line_search_ms = 1.0428420355985928
+pymanopt_total_max = 7.404371
+pymanopt_total_mean = 5.9877904
+pymanopt_total_median = 5.728427999999999
+pymanopt_total_min = 4.385142
+ratio_per_line_search = 3.12146087328657
+ratio_per_line_search_ci = [3.0596415471047176, 3.178125004110785]
+ratio_total = 3.2679334291727247
+ratio_total_ci = [3.147590350441668, 3.3667917432657406]
+restarts_per_matrix = 10
+[[per_n]]
+julia_line_searches_median = 649.5
+julia_per_line_search_ms = 0.7699065029513587
+julia_total_max = 6.975935
+julia_total_mean = 6.1825032
+julia_total_median = 6.126093
+julia_total_min = 5.440436999999999
+matrices = 5
+n = 75
+pymanopt_line_searches_median = 712.0
+pymanopt_per_line_search_ms = 1.523095731887182
+pymanopt_total_max = 15.610821999999999
+pymanopt_total_mean = 13.4248704
+pymanopt_total_median = 12.891541
+pymanopt_total_min = 10.866140999999999
+ratio_per_line_search = 1.9768449198840512
+ratio_per_line_search_ci = [1.943524989311296, 2.000964806052238]
+ratio_total = 2.1642102683550943
+ratio_total_ci = [2.0572203448824884, 2.2657842409082822]
+restarts_per_matrix = 10
+[[per_n]]
+julia_line_searches_median = 853.5
+julia_per_line_search_ms = 1.3709708099715345
+julia_total_max = 23.126970999999994
+julia_total_mean = 15.8936646
+julia_total_median = 14.254089000000002
+julia_total_min = 12.696617
+matrices = 5
+n = 100
+pymanopt_line_searches_median = 986.0
+pymanopt_per_line_search_ms = 2.266064544134597
+pymanopt_total_max = 46.306009
+pymanopt_total_mean = 30.277794800000002
+pymanopt_total_median = 29.070949
+pymanopt_total_min = 22.47424
+ratio_per_line_search = 1.6515092509964806
+ratio_per_line_search_ci = [1.6186341995288986, 1.6788218085417765]
+ratio_total = 1.8862761467505391
+ratio_total_ci = [1.787647717800357, 1.9903461215379241]
+restarts_per_matrix = 10
+[[per_n]]
+julia_line_searches_median = 1210.5
+julia_per_line_search_ms = 2.3681555808323242
+julia_total_max = 69.877403
+julia_total_mean = 45.3871226
+julia_total_median = 45.54640799999999
+julia_total_min = 26.936549
+matrices = 5
+n = 125
+pymanopt_line_searches_median = 1379.0
+pymanopt_per_line_search_ms = 3.509472972423882
+pymanopt_total_max = 226.20702200000002
+pymanopt_total_mean = 103.64456340000001
+pymanopt_total_median = 75.276432
+pymanopt_total_min = 45.896078
+ratio_per_line_search = 1.4697057790617514
+ratio_per_line_search_ci = [1.4381511926965864, 1.4983409964154666]
+ratio_total = 2.048760909299464
+ratio_total_ci = [1.7172142060734403, 2.6063919763953014]
+restarts_per_matrix = 10
+
+[slopes.julia_mean]
+ci = [2.538032209668947, 2.7103790323241532]
+slope = 2.6276178676879067
+
+[slopes.julia_median]
+ci = [2.4797222130782055, 2.7403446295374843]
+slope = 2.6082586293633847
+
+[slopes.published_3D_centres]
+sizes = [10.0, 25.0, 50.0, 75.0, 100.0, 125.0]
+slope = 1.4121747783093335
+source = "published-readings.json, Figure 3D panel 3D, SchurMO markers (captioned as means; the record reads them as medians)"
+values = [1.326355, 2.5291197, 5.2372021, 12.334955, 25.822288, 52.812614]
+
+[slopes.published_D1_means]
+sizes = [10.0, 25.0, 50.0, 75.0, 100.0, 125.0]
+slope = 1.4757000546609096
+source = "published-readings.json, Figure D1 panel D1-time-real, SchurMO markers (captioned and read as means)"
+values = [1.3621905, 2.5536927, 5.5391948, 14.325466, 29.507839, 62.797073]
+
+[slopes.pymanopt_mean]
+ci = [1.3942329460116412, 1.6522116977515489]
+slope = 1.5356512887832028
+
+[slopes.pymanopt_median]
+ci = [1.3421523493497556, 1.6987378103736757]
+slope = 1.4604356848818834
