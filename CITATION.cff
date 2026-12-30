@@ -15,6 +15,14 @@ authors:
     given-names: Il Memming
 version: 0.2.0
 date-released: "2026-12-30"
+doi: 10.5281/zenodo.25779125
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.25779125
+    description: Concept DOI for all versions (resolves to the latest)
+  - type: doi
+    value: 10.5281/zenodo.25779126
+    description: Version 0.2.0
 license: MIT
 repository-code: "https://github.com/memming/SchurMOReplication.jl"
 keywords:

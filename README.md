@@ -1,5 +1,7 @@
 # SchurMOReplication.jl
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25779125.svg)](https://doi.org/10.5281/zenodo.25779125)
+
 > Written primarily by AI under human direction: Claude Opus 5.5 (drafted, revised);
 > GPT-6.3-Astra (reviewed only). 2026-12-30.
 
@@ -457,13 +459,17 @@ button reads the same information from [CITATION.cff](CITATION.cff).
   title   = {{SchurMOReplication.jl}: an independent {Julia} replication of {SchurMO}},
   year    = {2026},
   version = {0.2.0},
+  doi     = {10.5281/zenodo.25779126},
   url     = {https://github.com/memming/SchurMOReplication.jl},
   license = {MIT},
   note    = {Not the authors' code}
 }
 ```
 
-`@software` is a biblatex entry type; with a BibTeX style that lacks it, use
+The DOI above is that of version 0.2.0 on Zenodo; for another version, use its
+own DOI, listed under the concept DOI
+[10.5281/zenodo.25779125](https://doi.org/10.5281/zenodo.25779125), which
+always resolves to the latest version. `@software` is a biblatex entry type; with a BibTeX style that lacks it, use
 `@misc` with the same fields and put the version in `note`. For example: "We
 used SchurMOReplication.jl v0.2.0 (Park, 2026), an independent implementation
 of SchurMO (Lanine et al., 2026)."
