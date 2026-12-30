@@ -1,0 +1,20 @@
+% From the repository root: make -C figures stills
+\documentclass[border=0pt]{standalone}
+\input{style}
+\newcommand{\maskrow}[4]{%
+  \draw[rule] (6,#1-3.5) -- (99,#1-3.5);
+  \maskgrid{(6,#1)}{4.5}{#3}
+  \node[heading,anchor=west] at (40,#1+8) {#2};
+  \node[anchor=west,align=left,text=muted] at (40,#1+18.5) {#4};}
+\begin{document}
+\begin{tikzpicture}[x=1mm,y=-1mm]
+  \canvas[105]{126}
+  \node[headline] at (6,9) {Where do penalties apply?};
+  \key{free}{7.6}{19}{No penalty}
+  \key{schur}{36}{19}{Real Schur term}
+  \key{motif}{76}{19}{Motif mask}
+  \maskrow{26}{Chain}{\chainMask}{Allow self and one\\step forward}
+  \maskrow{60}{Band of width 2}{\bandMask}{Allow self and up to\\two steps forward}
+  \maskrow{94}{Split into two modules}{\splitMask}{Penalize only links\\between groups}
+\end{tikzpicture}
+\end{document}

@@ -1,17 +1,46 @@
-# SchurMOReplication.jl
+# <img src="figures/logo.svg" width="400" alt="SchurMOReplication.jl">
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25779125.svg)](https://doi.org/10.5281/zenodo.25779125)
 
 > Written primarily by AI under human direction: Claude Opus 5.5 (drafted, revised);
-> GPT-6.3-Astra (reviewed only). 2026-12-30.
+> GPT-6.3-Astra (reviewed, revised, figures). 2026-12-30.
 
-An independent Julia replication of SchurMO (Schur Manifold Optimization), the
-method of Alexander Lanine, Liana Akobian and N Alex Cayco Gajic,
+SchurMOReplication.jl is an independent Julia replication of SchurMO
+(Schur Manifold Optimization), the method of Alexander Lanine,
+Liana Akobian and N Alex Cayco Gajic,
 *Learning interpretable Schur forms of recurrent weight matrices*, NeurIPS 2026,
 [arXiv:2612.02840](https://arxiv.org/abs/2612.02840).
 SchurMO searches over orthogonal bases `Q` for a transformed matrix
 `T = Q' * A * Q` that is close to a Schur form with a prescribed motif, such as
 a chain, a band or weakly coupled modules.
+
+<a href="figures/visual-abstract-readme.pdf">
+  <picture>
+    <source media="(max-width: 650px)" srcset="figures/visual-abstract-readme-narrow.png">
+    <img src="figures/visual-abstract-readme.png"
+         alt="One synthetic matrix in three bases. The input is dense. The lower Schur form still has links that skip modes. The chain fit concentrates the weight on the diagonal and first subdiagonal.">
+  </picture>
+</a>
+
+In the [12-mode example](#usage), the share of squared weight off the chain
+is **37.4%** in the input, **10.4%** in the default lower Schur basis and
+**below 0.001%** in the fitted basis.
+The lower Schur form still allows links that skip modes.
+
+Read down the first column of the fitted matrix.
+`T[1, 1]` gives mode 1's self-interaction, and `T[2, 1]` links mode 1 to mode 2.
+Each mode is a weighted combination of the original variables.
+A link between modes alone cannot identify a synapse.
+
+[Watch SchurMO fit the chain (35 s, silent MP4)](figures/hidden-chain.mp4?raw=true)
+| [Rebuild the visuals](figures/)
+
+<details>
+<summary>Play the full animation here (looping GIF)</summary>
+
+![SchurMO penalizes backward links and jumps of two or more steps, then rotates the basis while the input stays fixed. The first three columns of Q show the signed weights of the fitted modes.](figures/hidden-chain.gif)
+
+</details>
 
 This is not the authors' code. The NeurIPS camera-ready version of the paper
 names `github.com/caycogajiclab/SchurMO_paper` as its code repository (the
@@ -167,12 +196,22 @@ cost. So:
 
 ## Conventions
 
+<a href="figures/motif-masks.pdf">
+  <picture>
+    <source media="(max-width: 650px)" srcset="figures/motif-masks-narrow.png">
+    <img src="figures/motif-masks.png"
+         alt="For a real spectrum the Schur term penalizes the strict upper triangle. The chain and width-two band masks penalize entries below their respective bands. The module split penalizes only links between groups, in both directions.">
+  </picture>
+</a>
+
 - Lower Schur form throughout: `A = Q * T * Q'` with `T` lower
   (quasi-)triangular. Inputs are real square matrices with targets in rows
   and sources in columns; transpose data stored the other way.
 - Masks mark entries of `T` to penalize, not entries to keep.
   `chain_mask(n)` and `band_mask(n, beta)` penalize the entries below the first
-  or `beta`-th subdiagonal; the Schur term handles the upper triangle.
+  or `beta`-th subdiagonal.
+  For a real spectrum, the Schur term penalizes the strict upper triangle.
+  Both penalties are soft, so penalized entries can remain nonzero.
 - Pass `A` as a dense `Matrix{Float64}` of moderate scale. The Schur and motif
   losses are sums of squared entries, so integer inputs can overflow, and so
   can entries larger than about 1e150 in `Float64`; the evaluation functions

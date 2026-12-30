@@ -1,0 +1,30 @@
+% From the repository root: make -C figures stills
+\documentclass[border=0pt]{standalone}
+\input{style}
+\newcommand{\matrixrow}[4]{%
+  \draw[rule] (6,#1-3.5) -- (99,#1-3.5);
+  \matrixgrid{(6,#1)}{2.8}{#3}
+  \node[heading,anchor=west] at (46,#1+6.5) {#2};
+  \node[headline] at (46,#1+17) {#4};
+  \node[anchor=west,text=muted] at (46,#1+26) {of energy off chain};}
+\begin{document}
+\begin{tikzpicture}[x=1mm,y=-1mm]
+  \canvas[105]{182}
+  \node[kicker] at (6,6) {SCHURMO};
+  \node[detail,anchor=east] at (99,6) {Synthetic example with \modes{} real eigenvalues};
+  \node[headline,align=left] at (6,18) {A dense matrix can hide\\a chain of modes};
+  \key{fill=selfterm}{7.6}{31}{Self}
+  \key{fill=successor}{31}{31}{One step forward}
+  \key{fill=outside}{78}{31}{Off chain}
+  \node[detail] at (52.5,38) {\scales};
+
+  \matrixrow{46}{Input $A$}{\InputMatrix}{\InputShare}
+  \matrixrow{86.6}{Lower Schur {\small (default order)}}{\SchurMatrix}{\SchurShare}
+  \matrixrow{127.2}{SchurMO chain fit}{\FitMatrix}{\FitShare}
+
+  \draw[rule] (6,164.3) -- (99,164.3);
+  \node[anchor=west] at (6,170) {\basisformula};
+  \node[detail,anchor=east] at (99,170) {$\lambda=\weight$\quad Best of \starts{} starts};
+  \node[credit,anchor=west] at (6,177) {\methodcredit};
+\end{tikzpicture}
+\end{document}

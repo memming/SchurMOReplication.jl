@@ -1,0 +1,27 @@
+% From the repository root: make -C figures stills
+% The Makefile runs the Julia example, checks the data and renders at 300 dpi.
+\documentclass[border=0pt]{standalone}
+\input{style}
+\begin{document}
+\begin{tikzpicture}[x=1mm,y=-1mm]
+  \canvas{115}
+  \node[kicker] at (9,7) {SCHURMO\quad /\quad RECURRENT NETWORKS};
+  \node[detail,anchor=east] at (199,7) {Synthetic example with \modes{} real eigenvalues};
+  \node[headline] at (9,17) {A dense matrix can hide a chain of modes};
+  \node[formula] at (199,17) {\basisformula};
+
+  \key{fill=selfterm}{11}{28}{Self ($j\to j$)}
+  \key{fill=successor}{43}{28}{One step forward ($j\to j+1$)}
+  \key{fill=outside}{102}{28}{Off chain}
+  \node[detail,anchor=east] at (199,28) {\scales};
+  \draw[rule] (9,33.5) -- (199,33.5);
+
+  \matrixview{37}{Input $A$}{\InputMatrix}{\InputShare}
+  \matrixview{104}{Lower Schur (default order)}{\SchurMatrix}{\SchurShare}
+  \matrixview{171}{SchurMO chain fit}{\FitMatrix}{\FitShare}
+
+  \draw[rule] (9,105) -- (199,105);
+  \node[credit,anchor=west] at (9,110) {\methodcredit};
+  \node[credit,anchor=east] at (199,110) {SchurMOReplication.jl\quad /\quad $\lambda=\weight$\quad /\quad Best of \starts{} starts};
+\end{tikzpicture}
+\end{document}

@@ -1,0 +1,55 @@
+% Shared standalone figure style. Use the report's typography and notation.
+\PassOptionsToPackage{pass}{geometry} % standalone sets its own page origin
+\usepackage{fix-cm}
+\usepackage[manuscript,oneside,noheaders,nobib]{catniplab}
+\usepackage[serif,sans=false,mono=false]{libertinus-type1}
+\input{math_preamble}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,patterns.meta}
+\input{drawings}
+\pdfinfoomitdate=1
+\pdftrailerid{}
+\tikzset{
+  every node/.style={inner sep=0pt,text=ink,font=\sffamily\fontsize{10}{12}\selectfont},
+  headline/.style={anchor=west,font=\rmfamily\bfseries\fontsize{20}{22}\selectfont},
+  kicker/.style={anchor=west,text=successor,font=\sffamily\bfseries\fontsize{8}{10}\selectfont},
+  heading/.style={font=\sffamily\bfseries\fontsize{12}{14}\selectfont},
+  formula/.style={anchor=east,font=\fontsize{12}{14}\selectfont},
+  detail/.style={text=muted,font=\sffamily\fontsize{9}{11}\selectfont},
+  credit/.style={detail,font=\sffamily\fontsize{8.5}{10}\selectfont},
+  rule/.style={draw=ink!24!paper,line width=.35pt},
+  matrix grid/.style={draw=gridline,line width=.24pt},
+  free/.style={fill=successor},
+  schur/.style={fill=outside!28!cell,postaction={pattern={Lines[angle=45,distance=1.7mm,line width=.9pt]},pattern color=outside}},
+  motif/.style={fill=outside}
+}
+\newcommand{\canvas}[2][208]{%
+  \path[use as bounding box,fill=paper] (0,0) rectangle (#1,#2);}
+\newcommand{\basisformula}{$T=Q\trp A Q,\quad Q\trp Q=I$}
+\newcommand{\scales}{Square area $\propto\abs{\text{weight}}$\qquad Energy $=\sum\text{weight}^2$}
+\newcommand{\methodcredit}{SchurMO by Lanine, Akobian \& Cayco Gajic (2026)}
+\newcommand{\key}[4]{%
+  \path[#1] (#2-1.6,#3-1.6) rectangle ++(3.2,3.2);
+  \node[anchor=west] at (#2+3.3,#3) {#4};}
+\newcommand{\markweight}[4]{%
+  \path[fill=#4] (#1+.5-#3/2,#2+.5-#3/2) rectangle ++(#3,#3);}
+\newcommand{\matrixgrid}[3]{%
+  \begin{scope}[shift={#1},x=#2mm,y=-#2mm]
+    \fill[cell] (0,0) rectangle (\modes,\modes);
+    \draw[matrix grid,step=#2mm] (0,0) grid (\modes,\modes);
+    #3
+  \end{scope}}
+\newcommand{\matrixview}[4]{%
+  \node[heading] at (#1,40) {#2};
+  \matrixgrid{(#1-23.4,46)}{3.9}{#3}
+  \node at (#1,99.5) {\textbf{#4} of energy off chain};}
+\newcommand{\maskcell}[3]{%
+  \path[#3,draw=paper,line width=.8pt] (#1,#2) rectangle ++(1,1);}
+\newcommand{\maskgrid}[3]{%
+  \begin{scope}[shift={#1},x=#2mm,y=-#2mm]
+    #3
+  \end{scope}}
+\newcommand{\maskview}[4]{%
+  \node[heading] at (#1,23) {#2};
+  \maskgrid{(#1-16.5,29)}{5.5}{#3}
+  \node[detail] at (#1,68.5) {#4};}
