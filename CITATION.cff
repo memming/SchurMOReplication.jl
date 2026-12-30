@@ -1,0 +1,42 @@
+cff-version: 1.2.0
+message: >-
+  If you use this software, please cite both the original SchurMO paper
+  (Lanine, Akobian and Cayco Gajic, NeurIPS 2026) for the method and this
+  replication for the implementation, with the version you used.
+type: software
+title: "SchurMOReplication.jl: an independent Julia replication of SchurMO"
+abstract: >-
+  An independent Julia implementation of SchurMO (Schur Manifold Optimization),
+  written from the text of Lanine, Akobian and Cayco Gajic (NeurIPS 2026), with
+  its searches, baselines and the line searches of PyManopt 2.2.1. It is not
+  the authors' code.
+authors:
+  - family-names: Park
+    given-names: Il Memming
+version: 0.2.0
+date-released: "2026-12-30"
+license: MIT
+repository-code: "https://github.com/memming/SchurMOReplication.jl"
+keywords:
+  - Schur decomposition
+  - Riemannian optimization
+  - recurrent neural networks
+  - replication
+  - Julia
+references:
+  - type: conference-paper
+    title: "Learning interpretable Schur forms of recurrent weight matrices"
+    authors:
+      - family-names: Lanine
+        given-names: Alexander
+      - family-names: Akobian
+        given-names: Liana
+      - family-names: Cayco Gajic
+        given-names: N Alex
+    year: 2026
+    collection-title: "The Fortieth Annual Conference on Neural Information Processing Systems (NeurIPS 2026)"
+    url: "https://openreview.net/forum?id=8gcHRPsjr5"
+    identifiers:
+      - type: url
+        value: "https://arxiv.org/abs/2612.02840"
+        description: arXiv version (2612.02840v1)

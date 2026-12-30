@@ -1,10 +1,10 @@
 # SchurMOReplication.jl
 
 > Written primarily by AI under human direction: Claude Opus 5.5 (drafted, revised);
-> GPT-6.3-Astra (reviewed only). 2026-12-28.
+> GPT-6.3-Astra (reviewed only). 2026-12-30.
 
 An independent Julia replication of SchurMO (Schur Manifold Optimization), the
-method of Alexander Lanine, Liana Akobian and N Alex Cayco-Gajic,
+method of Alexander Lanine, Liana Akobian and N Alex Cayco Gajic,
 *Learning interpretable Schur forms of recurrent weight matrices*, NeurIPS 2026,
 [arXiv:2612.02840](https://arxiv.org/abs/2612.02840).
 SchurMO searches over orthogonal bases `Q` for a transformed matrix
@@ -88,6 +88,11 @@ docstrings. The main ones:
   counting, one extra steepest-descent step, the iterate after a rejected
   step, and no gradient test at the start, so a start that already meets
   `gradient_tol` takes a step); see the `SolverOptions` docstring.
+- `SolverOptions(gradient_conversion = :pymanopt)`, the default since
+  2026-12-30, forms the Riemannian gradient as PyManopt does, `skew(Q' G)`;
+  `:manifolds` keeps the earlier Manifolds.jl conversion, `skew(Q \ G)`, and
+  reproduces results of earlier versions. The two agree for orthogonal `Q`
+  but differ at roundoff, so long trajectories can part.
 - `band_search`'s `loss_tol` is a loss threshold; `band_score_loss_tol`
   converts the paper's motif-score threshold, exactly at `lambda = 0.5` with
   the real Schur penalty. That loss test scores a width on the candidate band.
@@ -118,8 +123,39 @@ julia --project=. -e 'using Pkg; Pkg.instantiate()'
 resolved when the tests run. To use the package from another
 environment, run `Pkg.develop(path = "/path/to/SchurMOReplication.jl")` there,
 and add Manifolds and Manopt to that environment for the examples below.
-The first `using SchurMOReplication` precompiles Manopt.jl and Manifolds.jl,
-which can take several minutes.
+
+### Precompilation and the first fit
+
+Precompile once after installing; otherwise the first `using SchurMOReplication`
+does it, which can take several minutes:
+
+```sh
+julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()'
+```
+
+Precompilation caches the packages, not the solver specialized for your problem.
+The first fit in a Julia session compiles it, about ten seconds on our benchmark
+machine after about five seconds of `using SchurMOReplication`, and a fit at a
+new size `n` compiles part of it again, because `Manifolds.Rotations(n)` carries
+`n` in its type. Later fits with the same size and solver type run without that
+cost. So:
+
+- Fit many matrices in one long-lived session (the REPL, a notebook, or one
+  script that loops over the inputs) rather than one Julia process per fit; for
+  a few small fits, the start of a fresh process takes longer than the fits.
+- Before timing fits, warm up with a short fit at the same size and solver
+  type. Changing only `max_iterations` keeps the type:
+
+  ```julia
+  fit_motif(A, M; lambda = 0.5, starts = starts[1:1],
+      solver = pymanopt_cg(max_iterations = 5))    # compiles; result discarded
+  fit = fit_motif(A, M; lambda = 0.5, starts, solver = pymanopt_cg(max_iterations = 50_000))
+  ```
+
+  (`pymanopt_cg` as defined under Matching the paper.)
+- For many short processes, such as a cluster array job, a custom system image
+  built with PackageCompiler.jl from a script that runs one fit can include this
+  compilation; we have not tested that with this package.
 
 ## Conventions
 
@@ -398,9 +434,43 @@ Before committing, also run `uv run nbstripout --install` once:
 filter itself lives in each clone's `.git/config`, and without it notebook
 outputs would be committed.
 
+## Citing
+
+If you use this package, cite both works: the SchurMO paper for the method,
+and this replication for the implementation, with the version you used (the
+release tag; `version` in `Project.toml`). GitHub's "Cite this repository"
+button reads the same information from [CITATION.cff](CITATION.cff).
+
+```bibtex
+@inproceedings{Lanine2026SchurMO,
+  author    = {Lanine, Alexander and Akobian, Liana and Cayco Gajic, N Alex},
+  title     = {Learning interpretable {Schur} forms of recurrent weight matrices},
+  booktitle = {The Fortieth Annual Conference on Neural Information Processing Systems (NeurIPS 2026)},
+  year      = {2026},
+  url       = {https://openreview.net/forum?id=8gcHRPsjr5},
+  eprint    = {2612.02840},
+  archivePrefix = {arXiv}
+}
+
+@software{Park2026SchurMOReplication,
+  author  = {Park, Il Memming},
+  title   = {{SchurMOReplication.jl}: an independent {Julia} replication of {SchurMO}},
+  year    = {2026},
+  version = {0.2.0},
+  url     = {https://github.com/memming/SchurMOReplication.jl},
+  license = {MIT},
+  note    = {Not the authors' code}
+}
+```
+
+`@software` is a biblatex entry type; with a BibTeX style that lacks it, use
+`@misc` with the same fields and put the version in `note`. For example: "We
+used SchurMOReplication.jl v0.2.0 (Park, 2026), an independent implementation
+of SchurMO (Lanine et al., 2026)."
+
 ## License
 
 The code is released under the MIT License (see [LICENSE](LICENSE)).
 The PyManopt line-search and transport ports carry PyManopt's BSD 3-Clause
 notice (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
-For the method, cite the paper (arXiv:2612.02840).
+For citation, see [Citing](#citing).
